@@ -1,0 +1,1399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Daily Wire widgets · prototype</title>
+<style>
+@font-face { font-family: "Libre Franklin"; src: url(fonts/LibreFranklin-Regular.ttf); font-weight: 400; }
+@font-face { font-family: "Libre Franklin"; src: url(fonts/LibreFranklin-Medium.ttf); font-weight: 500; }
+@font-face { font-family: "Libre Franklin"; src: url(fonts/LibreFranklin-SemiBold.ttf); font-weight: 600; }
+@font-face { font-family: "Libre Caslon Text"; src: url(fonts/LibreCaslonText-Medium.ttf); font-weight: 500; }
+/* Android widgets can only use the phone's fonts: Roboto, and the system serif (Noto Serif) for Opinion */
+@font-face { font-family: "Roboto"; src: url(fonts/Roboto-VF.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Noto Serif"; src: url(fonts/NotoSerif-Regular.woff2) format("woff2"); font-weight: 400 500; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { min-height: 100%; }
+body {
+  background: #E8E8E8; color: #0A0909;
+  font-family: "Libre Franklin", system-ui, sans-serif;
+  display: flex; align-items: flex-start; justify-content: center; gap: 48px;
+  min-height: 100vh; padding: 20px;
+}
+@media (max-width: 880px) { body { flex-direction: column; align-items: center; gap: 24px; } }
+
+/* ---------- phone (iPhone 440 x 956 pt, Pixel 411 x 914 dp, scaled to fit) ---------- */
+.stage { flex: none; position: sticky; top: 20px; }
+@media (max-width: 880px) { .stage { position: relative; top: 0; } }
+.phone {
+  width: 440px; height: 956px; position: relative; transform: scale(var(--s, 1)); transform-origin: 0 0;
+  border-radius: 62px; overflow: hidden;
+  background: url(proto/home-dark.jpg) 0 0 / 440px 956px no-repeat;
+  box-shadow: 0 24px 60px rgba(0,0,0,.18), 0 4px 14px rgba(0,0,0,.10);
+}
+.phone.light { background-image: url(proto/home-large-light.jpg); }
+.phone.tinted { background-image: url(proto/home-tinted.jpg); }
+.phone.clear { background-image: url(proto/home-clear.jpg); }
+.phone.android { width: 411px; height: 914px; border-radius: 44px; background: url(proto/android-home.jpg) 0 0 / 411px 914px no-repeat; }
+.phone.android.light { background-image: url(proto/android-home-light.jpg); }
+.screen { position: absolute; inset: 0; }
+.item { position: absolute; transition: opacity .35s ease; }
+.item.away { opacity: 0; pointer-events: none; }
+.item.editable { cursor: pointer; }
+.item.lift { z-index: 30; transition: none; cursor: grabbing; filter: drop-shadow(0 12px 24px rgba(0,0,0,.35)); }
+.item.target > :first-child { transform: scale(.94); transition: transform .2s ease; }
+.item > :first-child { transition: transform .2s ease; }
+.sclip { position: relative; overflow: hidden; border-radius: 25px; touch-action: none; cursor: grab; }
+.sclip.h { border-radius: 24px; }
+.strack { transition: transform .5s cubic-bezier(.22,.9,.25,1); will-change: transform; }
+.sclip.h .strack { display: flex; }
+.slide { display: block; flex: none; }
+.sdots { position: absolute; display: flex; flex-direction: column; gap: 5px; }
+.sdots button, .hdots button { width: 6px; height: 6px; padding: 0; border-radius: 50%; background: rgba(255,255,255,.4); box-shadow: 0 0 2px rgba(0,0,0,.25); position: relative; }
+.sdots button.on, .hdots button.on { background: #fff; }
+.sdots button::before { content: ""; position: absolute; inset: -6px -10px; }
+/* One UI draws the dots of a stack under it, centered */
+.hdots { position: absolute; left: 0; display: flex; justify-content: center; gap: 5px; }
+.hdots button { width: 5px; height: 5px; }
+.hdots button::before { content: ""; position: absolute; inset: -8px -4px; }
+/* take turns (Android): the same widget shows the top story on one update and the pick on the next */
+.tt { position: relative; }
+.tt .tl { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity .7s ease; }
+.tt .tl.on { opacity: 1; }
+.app-label {
+  position: absolute; left: 0; right: 0; text-align: center;
+  font: 400 12px/14px -apple-system, "SF Pro Text", system-ui, sans-serif; color: #fff;
+  text-shadow: 0 .5px 2px rgba(0,0,0,.35);
+}
+.dots { position: absolute; left: 0; right: 0; top: 734px; display: flex; justify-content: center; z-index: 5; }
+.dots button {
+  width: 7px; height: 7px; box-sizing: content-box; padding: 8px 5px; background-clip: content-box;
+  border-radius: 50%; border: 0; background-color: rgba(255,255,255,.45); cursor: pointer;
+}
+.dots button.on { background-color: #fff; }
+.empty-hint {
+  position: absolute; left: 31px; right: 31px; top: 300px; text-align: center; color: #fff;
+  font-size: 15px; line-height: 21px; text-shadow: 0 1px 3px rgba(0,0,0,.3);
+}
+
+/* ---------- Edit Widget (iOS card, same pattern as the NYT Today widget) ---------- */
+.edit-layer {
+  position: absolute; inset: 0; z-index: 20; display: none;
+  background: rgba(0,0,0,.28); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
+}
+.edit-layer.open { display: block; }
+.edit-card {
+  position: absolute; left: 31px; top: 94px; width: 377px; background: #fff; border-radius: 34px;
+  padding: 24px 18px 20px; font: 400 17px/22px -apple-system, "SF Pro Text", system-ui, sans-serif; color: #000;
+}
+.ec-head { display: flex; align-items: center; gap: 12px; }
+.ec-icon { width: 40px; height: 40px; border-radius: 10px; background: #0A0909; display: grid; place-items: center; flex: none; }
+.ec-icon svg { width: 24px; height: 15px; display: block; }
+.ec-title { font-size: 17px; line-height: 21px; font-weight: 600; }
+.ec-app { font-size: 15px; line-height: 19px; color: rgba(60,60,67,.6); }
+.ec-desc { margin: 16px 2px 18px; font-size: 15px; line-height: 20px; color: rgba(60,60,67,.6); }
+.ec-group { background: #F2F2F7; border-radius: 16px; position: relative; }
+.ec-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 16px; position: relative; }
+.ec-row span { color: rgba(60,60,67,.85); }
+.ec-row button { font: inherit; color: #007AFF; background: none; border: 0; cursor: pointer; text-align: right; }
+.ec-menu {
+  position: absolute; right: 8px; top: 48px; z-index: 5; min-width: 240px; background: rgba(250,250,250,.98); border-radius: 13px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.22); overflow: hidden;
+}
+.ec-menu button {
+  display: flex; width: 100%; align-items: center; gap: 10px; padding: 11px 16px; text-align: left; background: none; border: 0; cursor: pointer;
+  font: 400 17px/22px -apple-system, "SF Pro Text", system-ui, sans-serif; color: #000;
+}
+.ec-menu button + button { box-shadow: inset 0 .5px 0 rgba(60,60,67,.29); }
+.ec-menu .ck { width: 16px; font-weight: 600; }
+.ec-done { position: absolute; left: 0; right: 0; text-align: center; color: rgba(255,255,255,.85); font: 400 13px/18px -apple-system, system-ui, sans-serif; }
+
+/* ---------- Android: the launcher's menu and resize handles (hold a widget, let go) ---------- */
+.amenu-layer { position: absolute; inset: 0; z-index: 20; display: none; }
+.amenu-layer.open { display: block; }
+.amenu { position: absolute; width: 220px; padding: 8px 0; border-radius: 20px; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+.amenu button { display: block; width: 100%; height: 48px; padding: 0 20px; text-align: left; background: none; color: inherit; font: 400 16px/20px Roboto, system-ui, sans-serif; }
+.handle { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); touch-action: none; z-index: 2; }
+.handle::before { content: ""; position: absolute; inset: -15px; }
+.handle.r { cursor: ew-resize; }
+.handle.b { cursor: ns-resize; }
+
+/* ---------- Android: our setup screen (adding Top Stories or Top Stories + Episodes, or Customize) ---------- */
+.setup { position: absolute; inset: 0; z-index: 25; display: none; font-family: Roboto, system-ui, sans-serif; }
+.setup.open { display: block; }
+.su-x { position: absolute; left: 4px; top: 44px; width: 48px; height: 48px; display: grid; place-items: center; background: none; }
+.su-title { position: absolute; left: 56px; top: 56px; font: 600 18px/24px Roboto, system-ui, sans-serif; }
+.su-prev {
+  position: absolute; left: 16px; top: 104px; width: 379px; height: 236px; border-radius: 24px; overflow: hidden;
+  background: url(proto/android-home.jpg) -16px -150px / 411px 914px no-repeat;
+}
+.su-prev > div { position: absolute; left: 50%; top: 50%; }
+.su-label { position: absolute; left: 16px; top: 368px; font: 600 14px/20px Roboto, system-ui, sans-serif; }
+.su-opts { position: absolute; left: 0; right: 0; top: 392px; }
+.su-opt { display: flex; width: 100%; height: 57px; align-items: center; justify-content: space-between; padding: 0 16px; background: none; color: inherit; position: relative; font: 400 16px/20px Roboto, system-ui, sans-serif; text-align: left; }
+.su-opt.on { font-weight: 500; }
+.su-opt + .su-opt::before { content: ""; position: absolute; left: 16px; right: 16px; top: 0; height: 1px; background: var(--rule); }
+.su-help { position: absolute; left: 16px; right: 16px; font: 400 14px/20px Roboto, system-ui, sans-serif; }
+.su-btn { position: absolute; left: 16px; right: 16px; top: 842px; height: 48px; border-radius: 4px; font: 600 16px/16px Roboto, system-ui, sans-serif; }
+
+.setup.over { z-index: 45; }
+
+/* ---------- in the app: the onboarding step, the offers after articles and episodes, My DW › Widgets.
+   The screens are his frames from Figma (393 pt wide) scaled to the phone; what changes with the widget
+   (the steps sheet, Android's pin dialog, the Widgets list) is drawn here with the same values ---------- */
+.app { position: absolute; inset: 0; z-index: 40; background: #0A0909; display: none; overflow: hidden; }
+.app.open { display: block; animation: app-in .34s cubic-bezier(.2,.8,.2,1); }
+.app.closing { animation: app-out .28s ease forwards; pointer-events: none; }
+@keyframes app-in { from { opacity: 0; transform: scale(.9); } }
+@keyframes app-out { to { opacity: 0; transform: scale(.88); } }
+.appv { position: absolute; left: 0; top: 0; width: 393px; height: 852px; transform-origin: 0 0; overflow: hidden; }
+.scr { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.scr::-webkit-scrollbar { display: none; }
+.scr > img.bg { display: block; width: 393px; }
+.hot { position: absolute; background: none; padding: 0; border-radius: 4px; }
+.appv.hint .hot { animation: hot-hint .9s ease; }
+@keyframes hot-hint { 30% { background: rgba(255,255,255,.16); } }
+.homebar { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: none; z-index: 6; }
+.astat { position: absolute; left: 0; top: 0; width: 393px; height: 54px; background: #0A0909; z-index: 2; }
+.astat img { display: block; width: 393px; }
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.6); opacity: 0; transition: opacity .3s ease; z-index: 3; }
+.scrim.on { opacity: 1; }
+.sheet { position: absolute; left: 0; bottom: 0; width: 393px; z-index: 4; transform: translateY(105%); transition: transform .4s cubic-bezier(.2,.85,.25,1); }
+.sheet.on { transform: none; }
+.sheet > img { display: block; width: 393px; }
+.atoast { position: absolute; left: 16px; top: 671px; width: 361px; z-index: 5; opacity: 0; transform: translateY(12px); transition: opacity .3s ease, transform .3s ease; }
+.atoast.on { opacity: 1; transform: none; }
+/* iOS: how to add (same values as the sheets in Figma) */
+.ssheet { background: #151515; border-radius: 16px 16px 0 0; padding: 12px 16px 34px; display: flex; flex-direction: column; align-items: center; gap: 20px; color: #FAFAFA; font-family: "Libre Franklin", sans-serif; }
+.ss-hd { width: 36px; height: 5px; border-radius: 2.5px; background: rgba(255,255,255,.3); }
+.ss-t { align-self: stretch; font-weight: 500; font-size: 20px; line-height: 24px; }
+.ssheet ol { list-style: none; align-self: stretch; display: flex; flex-direction: column; gap: 14px; }
+.ssheet li { display: flex; align-items: center; gap: 12px; font-size: 16px; line-height: 22px; }
+.ssheet li b { flex: none; width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,.12); display: grid; place-items: center; font-weight: 600; font-size: 14px; }
+.dwb { align-self: stretch; height: 48px; border-radius: 4px; background: #FAFAFA; color: #0A0909; font: 600 16px/16px "Libre Franklin", sans-serif; }
+/* Android: the system dialog requestPinAppWidget opens (Pixel; Roboto stands in for Google Sans) */
+.pin { position: relative; height: 454px; background: #1D1B20; border-radius: 28px 28px 0 0; text-align: center; color: #E6E1E6; font-family: Roboto, system-ui, sans-serif; }
+.pin-h { position: absolute; left: 181px; top: 16px; width: 32px; height: 4px; border-radius: 2px; background: rgba(201,196,209,.4); }
+.pin-t { position: absolute; left: 0; right: 0; top: 44px; font-size: 24px; line-height: 30px; }
+.pin-s { position: absolute; left: 0; right: 0; top: 80px; font-size: 14px; line-height: 18px; color: #C9C4D1; }
+.pin-pv { position: absolute; left: 36px; top: 118px; width: 321px; height: 174px; }
+.pin-pv > div { position: absolute; left: 50%; top: 50%; }
+.pin-n { position: absolute; left: 47px; width: 300px; top: 312px; font-size: 14px; line-height: 18px; color: #C9C4D1; }
+.pin-b { position: absolute; top: 376px; height: 38px; border-radius: 20px; font: 500 14px/38px Roboto, system-ui, sans-serif; }
+.pin-no { left: 79px; width: 96px; background: none; color: #A8C7FA; }
+.pin-ok { left: 183px; width: 186px; background: #A8C7FA; color: #062E6F; }
+.pin-g { position: absolute; left: 143px; top: 440px; width: 108px; height: 4px; border-radius: 2px; background: #E6E1E6; }
+/* My DW › Settings › App Preferences › Widgets */
+.pfw { min-height: 852px; background: #0A0909; color: #FAFAFA; font-family: "Libre Franklin", sans-serif; }
+.pfw-hd { position: sticky; top: 0; height: 116px; z-index: 2; background: #0A0909; }
+.pfw-hd img { display: block; width: 393px; }
+.pfw-list { padding: 16px 16px 113px; display: flex; flex-direction: column; gap: 28px; }
+.pfw-sub { font-size: 14px; line-height: 19.6px; color: #9E9E9E; }
+.pfw-hh { font-weight: 500; font-size: 17px; line-height: 20.4px; }
+.pfw-on { display: flex; flex-direction: column; gap: 4px; }
+.pfw-row { display: flex; align-items: center; gap: 16px; padding: 12px 0; }
+.pfw-row > svg { flex: none; display: block; }
+.pfw .tx { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pfw-row .n { font-weight: 500; font-size: 16px; line-height: 19.2px; }
+.pfw-card .n { font-weight: 500; font-size: 17px; line-height: 20.4px; }
+.pfw .z { font-size: 13px; line-height: 18.2px; color: #9E9E9E; }
+.pfw-card { display: flex; flex-direction: column; gap: 12px; }
+.pfw-card > img { display: block; width: 361px; height: 180px; }
+.pfw-i { display: flex; align-items: center; }
+.dwt { flex: none; height: 36px; padding: 0 16px; border-radius: 4px; background: #292929; color: #FAFAFA; font: 600 12px/12px "Libre Franklin", sans-serif; }
+
+/* ---------- iPhone Home Screen: hold an empty spot, Edit › Add Widget, the widget gallery ---------- */
+.jiggle { position: absolute; inset: 0; z-index: 22; display: none; pointer-events: none; font-family: -apple-system, "SF Pro Text", system-ui, sans-serif; }
+.jiggle.open { display: block; }
+.jiggle .pill { pointer-events: auto; position: absolute; top: 62px; height: 34px; padding: 0 16px; border-radius: 17px; background: rgba(120,120,128,.42); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: #fff; font: 600 15px/34px -apple-system, system-ui, sans-serif; }
+.jiggle .pill.l { left: 28px; }
+.jiggle .pill.r { right: 28px; }
+.screen.jig .item > :first-child { animation: jig .26s ease-in-out infinite alternate; }
+.screen.jig .item:nth-child(2n) > :first-child { animation-delay: -.13s; }
+@keyframes jig { from { transform: rotate(-1deg); } to { transform: rotate(1deg); } }
+.jmenu { pointer-events: auto; position: absolute; left: 28px; top: 104px; width: 250px; border-radius: 14px; overflow: hidden; background: rgba(44,44,46,.86); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+.jmenu button { display: flex; justify-content: space-between; align-items: center; width: 100%; height: 44px; padding: 0 16px; background: none; color: #fff; font: 400 17px/22px -apple-system, system-ui, sans-serif; }
+.jmenu button + button { box-shadow: inset 0 .5px 0 rgba(255,255,255,.15); }
+.jmenu button:disabled { color: rgba(255,255,255,.35); cursor: default; }
+.wg { pointer-events: auto; position: absolute; left: 0; right: 0; top: 56px; bottom: 0; border-radius: 38px 38px 0 0; background: rgba(28,28,30,.97); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); color: #fff; display: flex; flex-direction: column; transform: translateY(100%); transition: transform .4s cubic-bezier(.2,.85,.25,1); }
+.wg.on { transform: none; }
+.wg-grab { width: 36px; height: 5px; border-radius: 2.5px; background: rgba(255,255,255,.3); margin: 8px auto 0; flex: none; }
+.wg-top { display: flex; align-items: center; gap: 10px; padding: 14px 20px 10px; }
+.wg-search { flex: 1; height: 36px; border-radius: 10px; background: rgba(118,118,128,.24); display: flex; align-items: center; gap: 6px; padding: 0 10px; color: rgba(235,235,245,.6); font: 400 17px/22px -apple-system, system-ui, sans-serif; text-align: left; }
+.wg-search.typed { color: #fff; }
+.wg-list { padding: 4px 20px; }
+.wg-app { display: flex; align-items: center; gap: 14px; width: 100%; height: 58px; background: none; color: #fff; font: 400 17px/22px -apple-system, system-ui, sans-serif; text-align: left; box-shadow: inset 0 -.5px 0 rgba(255,255,255,.12); }
+.wg-app:disabled { cursor: default; }
+.wg-ic { width: 38px; height: 38px; border-radius: 9px; flex: none; display: grid; place-items: center; overflow: hidden; }
+.wg-ic svg { display: block; }
+.wg-ic.dw svg { width: 24px; height: 15px; }
+.wg-head { position: relative; height: 56px; flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; font: 600 17px/22px -apple-system, system-ui, sans-serif; }
+.wg-back { position: absolute; left: 10px; top: 8px; height: 40px; padding: 0 10px; background: none; color: #0A84FF; font: 400 17px/40px -apple-system, system-ui, sans-serif; }
+.wg-head .wg-ic { width: 26px; height: 26px; border-radius: 6px; }
+.wg-head .wg-ic svg { width: 17px; height: 11px; }
+.wg-stage { flex: 1; position: relative; overflow: hidden; touch-action: none; cursor: grab; }
+.wg-track { display: flex; height: 100%; transition: transform .35s cubic-bezier(.2,.85,.25,1); }
+.wg-slide { flex: none; width: 440px; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.wg-slide .nm { font: 700 24px/29px -apple-system, system-ui, sans-serif; }
+.wg-slide .ds { max-width: 330px; text-align: center; color: rgba(235,235,245,.6); font: 400 15px/20px -apple-system, system-ui, sans-serif; margin-bottom: 26px; }
+.wg-dots { display: flex; justify-content: center; gap: 8px; padding: 10px 0 18px; flex: none; }
+.wg-dots button { width: 7px; height: 7px; border-radius: 50%; padding: 0; background: rgba(255,255,255,.3); position: relative; }
+.wg-dots button::before { content: ""; position: absolute; inset: -6px -4px; }
+.wg-dots button.on { background: #fff; }
+.wg-add { flex: none; align-self: center; width: 220px; height: 50px; border-radius: 25px; margin-bottom: 44px; background: #0A84FF; color: #fff; font: 600 17px/50px -apple-system, system-ui, sans-serif; }
+
+/* ---------- panel ---------- */
+.flow-note { color: #5C5C5C; line-height: 18px; margin-top: 10px; }
+.flow-say { color: #0A0909; line-height: 18px; margin-top: 6px; min-height: 18px; }
+.say-act { background: #D9D9D9; color: #0A0909; font-weight: 600; padding: 3px 10px; border-radius: 999px; margin-top: 4px; }
+.say-act:hover { background: #CFCFCF; }
+.chip.on { background: #0A0909; color: #fff; }
+.panel { width: 380px; flex: none; display: flex; flex-direction: column; gap: 22px; font-size: 13px; padding-bottom: 40px; }
+.panel h1 { font-size: 20px; line-height: 24px; font-weight: 600; }
+.panel .sub { color: #5C5C5C; line-height: 18px; margin-top: 4px; }
+.panel h2 { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #5C5C5C; margin-bottom: 8px; }
+.panel section[hidden] { display: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+button { font: inherit; border: 0; cursor: pointer; }
+.chip { background: #D9D9D9; color: #0A0909; font-weight: 600; padding: 7px 12px; border-radius: 999px; }
+.chip:hover { background: #CFCFCF; }
+.seg { display: inline-flex; background: #D9D9D9; border-radius: 999px; padding: 3px; gap: 2px; }
+.seg button { background: none; color: #0A0909; font-weight: 600; padding: 6px 12px; border-radius: 999px; }
+.seg button.on { background: #0A0909; color: #fff; }
+.seg button:disabled { color: #9A9A9A; cursor: default; }
+.seg.mini { padding: 2px; }
+.seg.mini button { padding: 4px 9px; }
+.gallery { display: flex; flex-direction: column; gap: 8px; }
+.gal { background: #F5F5F5; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.gal b { font-weight: 600; font-size: 14px; }
+.gal p { color: #5C5C5C; line-height: 17px; margin-top: 2px; }
+.vrow { display: grid; grid-template-columns: 64px 1fr; gap: 8px; align-items: start; }
+.vrow > span { font-weight: 600; color: #5C5C5C; padding-top: 6px; }
+.vs { display: flex; flex-wrap: wrap; gap: 6px; }
+.vs button { background: #fff; padding: 6px 10px; border-radius: 999px; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); text-align: left; }
+.vs button:hover { background: #0A0909; color: #fff; }
+.placed { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.placed li { background: #F5F5F5; border-radius: 10px; padding: 9px 8px 9px 12px; display: flex; flex-direction: column; gap: 6px; }
+.placed .p-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.placed li em { font-style: normal; color: #5C5C5C; }
+.placed .p-ctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.placed button.ghost { background: transparent; color: #5C5C5C; font-weight: 600; padding: 4px 8px; border-radius: 8px; }
+.placed button.ghost:hover { background: #E3E3E3; color: #0A0909; }
+.step { display: flex; align-items: center; background: #fff; border-radius: 999px; box-shadow: 0 1px 2px rgba(0,0,0,.08); max-width: 100%; }
+.step button { background: none; width: 30px; height: 28px; font-size: 16px; font-weight: 600; color: #0A0909; border-radius: 999px; flex: none; }
+.step span { padding: 0 4px; font-weight: 600; min-width: 140px; text-align: center; }
+.step span i { font-style: normal; color: #5C5C5C; font-weight: 500; }
+.status { color: #0A0909; line-height: 18px; margin-top: 8px; min-height: 18px; }
+.note { color: #5C5C5C; line-height: 18px; }
+</style>
+</head>
+<body>
+
+<div class="stage" id="stage">
+  <div class="phone" id="phone">
+    <div class="screen" id="screen"></div>
+    <div class="dots" id="dots"></div>
+    <div class="edit-layer" id="editLayer"></div>
+    <div class="amenu-layer" id="menuLayer"></div>
+    <div class="setup" id="setup"></div>
+    <div class="jiggle" id="jiggle"></div>
+    <div class="app" id="app"><div class="appv" id="appv"></div><button class="homebar" id="homebar" aria-label="Go to the Home Screen"></button></div>
+  </div>
+</div>
+
+<aside class="panel">
+  <div>
+    <h1>Daily Wire widgets</h1>
+    <p class="sub" id="sub"></p>
+  </div>
+
+  <section>
+    <h2>Phone</h2>
+    <div class="seg" id="oses"></div>
+  </section>
+
+  <section id="launcherSec">
+    <h2>Home screen</h2>
+    <div class="seg" id="launchers"></div>
+  </section>
+
+  <section>
+    <h2>In the app</h2>
+    <div class="chips" id="flows"></div>
+    <p class="flow-note" id="flowNote"></p>
+    <p class="flow-say" id="flowSay"></p>
+  </section>
+
+  <section>
+    <h2 id="lookTitle">Appearance</h2>
+    <div class="seg" id="looks"></div>
+  </section>
+
+  <section>
+    <h2>State</h2>
+    <div class="seg" id="states"></div>
+  </section>
+
+  <section>
+    <h2>Story on top</h2>
+    <div class="seg" id="leads"></div>
+  </section>
+
+  <section>
+    <h2>Start from</h2>
+    <div class="chips" id="presets"></div>
+  </section>
+
+  <section>
+    <h2 id="placedTitle">On this iPhone</h2>
+    <ul class="placed" id="placed"></ul>
+    <p class="status" id="status"></p>
+  </section>
+
+  <section>
+    <h2>Add a widget</h2>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <p class="note" id="note"></p>
+</aside>
+
+<script src="wdata.js?v=202612101747"></script>
+<script src="wrender.js?v=202612101747"></script>
+<script>
+/* ---------- catalog: his final widgets in Figma ([style name, widget, name in Edit Widget]) ---------- */
+// iOS ids; Android draws the widget of the same name in "Latest · Android" (AID)
+const KINDS = {
+  articles: { name: 'Top Stories', desc: 'The day’s top stories.', v: {
+    S: [['Text', 'ar-s1']],
+    M: [['Two stories', 'ar-m1']],
+    L: [['Feature + list', 'ar-l1']],
+  } },
+  episodes: { name: 'Latest Episodes', desc: 'New episodes from Daily Wire shows.', v: {
+    S: [['Photo', 'ep-s4']],
+    M: [['Keep Watching', 'ep-m2']],
+    L: [['Photo + list', 'ep-l1']],
+  } },
+  opinion: { name: 'Opinion & Upstream', desc: 'The newest Opinion or Upstream piece, both in the same layout. Made to sit in a stack with Top Stories.', v: {
+    S: [['Full photo', 'op-s1']],
+    M: [['Square photo', 'op-m1']],
+  } },
+  mixed: { name: 'Top Stories + Episodes', desc: 'Stories and episodes together. Edit Widget picks what it shows more of.', edit: true, v: {
+    M: [['More episodes (1 story + 3 episodes)', 'mx-m1', 'More episodes'], ['More stories (2 stories)', 'mx-m2', 'More stories']],
+    L: [['More stories (4 stories)', 'mx-l1', 'More stories'], ['Stories + episodes (3 + 3)', 'mx-l2', 'Stories + episodes'],
+        ['More episodes (1 story + 4 episodes)', 'mx-l3', 'More episodes']],
+  } },
+  saved: { name: 'Saved', desc: 'What you saved to read or watch later.', v: {
+    S: [['Saved', 'sv-s1']],
+    M: [['Saved', 'sv-m1']],
+  } },
+};
+const AID = {
+  'ar-s1': 'a-ar-s', 'ar-m1': 'a-ar-m', 'ar-l1': 'a-ar-l', 'ep-s4': 'a-ep-s', 'ep-m2': 'a-ep-m', 'ep-l1': 'a-ep-l',
+  'op-s1': 'a-op-s', 'op-m1': 'a-op-m', 'mx-m1': 'a-mx-m1', 'mx-m2': 'a-mx-m2', 'mx-l1': 'a-mx-l1', 'mx-l2': 'a-mx-l2',
+  'mx-l3': 'a-mx-l3', 'sv-s1': 'a-sv-s', 'sv-m1': 'a-sv-m',
+  'ar-l2': 'a-ar-l2', 'mx-m3': 'a-mx-m3', 'mx-l4': 'a-mx-l4', 'mx-l5': 'a-mx-l5', 'mx-l6': 'a-mx-l6',
+};
+// the widgets that open with a feature: an opinion piece (1:1 photo, serif) or a regular story (16:9 photo, sans).
+// Which one depends on what leads the feed, not on a setting, so the panel switches them all at once.
+const LEAD = { 'ar-l1': 'ar-l2', 'mx-m1': 'mx-m3', 'mx-l1': 'mx-l4', 'mx-l2': 'mx-l5', 'mx-l3': 'mx-l6' };
+// a regular story on top is shorter than the opinion piece, so the Large ones fit more under it
+const LEAD_NAME = { 'mx-l1': 'More stories (5 stories)', 'mx-l2': 'Stories + episodes (4 + 3)', 'mx-l3': 'More episodes (1 story + 6 episodes)' };
+const vname = ([name, id]) => lead === 'article' && LEAD_NAME[id] || name;
+// the two phones. Android: the Pixel 8 home screen from his Figma, widgets in 4 columns and 2 rows above the apps
+const OSES = {
+  ios: {
+    w: 440, h: 956, rows: 3, xs: [31, 233], y0: 94.33, dy: 217, dotsTop: 734, radius: 25,
+    size: { S: { w: 176, h: 176, cols: 2, rows: 1, label: 'Small' }, M: { w: 377, h: 176, cols: 4, rows: 1, label: 'Medium' }, L: { w: 377, h: 393, cols: 4, rows: 2, label: 'Large' } },
+    looks: [['light', 'Light'], ['dark', 'Dark'], ['tinted', 'Tinted'], ['clear', 'Clear']],
+    states: [['content', 'Content'], ['loading', 'Loading'], ['empty', 'Empty'], ['error', 'Error']],
+  },
+  android: {
+    w: 411, h: 914, rows: 2, xs: [19, 213], y0: 168, dy: 216.86, dotsTop: 690, radius: 24,
+    size: { S: { w: 179.43, h: 202.29, cols: 2, rows: 1, label: '2x2' }, M: { w: 373.43, h: 202.29, cols: 4, rows: 1, label: '4x2' }, L: { w: 373.43, h: 419.15, cols: 4, rows: 2, label: '4x4' } },
+    looks: [['light', 'Light'], ['dark', 'Dark']],
+    states: [['content', 'Content'], ['loading', 'Loading'], ['offline', 'Offline'], ['empty', 'Empty'], ['error', 'Error']],
+  },
+};
+// Stacks: two widgets of the same size in one spot (iPhone Smart Stack, Samsung One UI)
+const STACKS = [
+  { size: 'S', kinds: ['articles', 'episodes'] },
+  { size: 'S', kinds: ['articles', 'opinion'] },
+  { size: 'M', kinds: ['articles', 'episodes'] },
+  { size: 'M', kinds: ['articles', 'opinion'] },
+];
+const st = (size, kinds) => ({ stack: kinds, size });
+const PRESETS = [
+  { label: 'Stacks', pixel: 'Take turns', list: [st('S', ['articles', 'episodes']), st('S', ['articles', 'opinion']), st('M', ['articles', 'episodes']), st('M', ['articles', 'opinion'])] },
+  { label: 'One widget, three sizes', android: true, list: [['articles', 'S', 0]], tip: 'Hold the widget and let go, then drag a handle to make it 4x2 or 4x4.' },
+  { label: 'Stories and episodes', list: [['articles', 'S', 0], ['episodes', 'S', 0], ['articles', 'M', 0], ['episodes', 'M', 0]] },
+  { label: 'Small stack + Large', list: [st('S', ['articles', 'episodes']), ['saved', 'S', 0], ['mixed', 'L', 1]] },
+  { label: 'Top Stories + Episodes', list: [['mixed', 'M', 0], ['mixed', 'L', 1]] },
+  { label: 'Saved + Top Stories', list: [['saved', 'S', 0], ['articles', 'S', 0], ['saved', 'M', 0], ['mixed', 'M', 1]] },
+  { label: 'Large stories + Medium episodes', list: [['articles', 'L', 0], ['episodes', 'M', 0]] },
+  { label: 'Large episodes + Medium stories', list: [['episodes', 'L', 0], ['articles', 'M', 0]] },
+];
+const TURNS = { episodes: 'Latest episode', opinion: 'Opinion & Upstream' };
+
+const q = new URLSearchParams(location.search);
+let os = q.get('os') === 'android' ? 'android' : 'ios';
+let launcher = q.get('launcher') === 'pixel' ? 'pixel' : 'samsung';
+let O = OSES[os], SIZE = O.size;
+let look = O.looks.some(([k]) => k === q.get('look')) ? q.get('look') : 'dark';
+let state = O.states.some(([k]) => k === q.get('state')) ? q.get('state') : 'content';
+let lead = q.get('lead') === 'article' ? 'article' : 'opinion';
+const and = () => os === 'android';
+const pixel = () => and() && launcher === 'pixel';
+
+const wid = id => { const x = lead === 'article' && LEAD[id] || id; return and() ? AID[x] : x; };
+const variants = wd => KINDS[wd.kind].v[wd.size];
+const one = (kind, size, v, o = {}) => WR.render(wid(KINDS[kind].v[size][v][1]), { look, state, kind, os, ...o });
+const isEditable = wd => !and() && !wd.stack && !!KINDS[wd.kind].edit && variants(wd).length > 1;
+// Android: widgets marked reconfigurable get Customize in the launcher's menu
+const canCustomize = wd => and() && !wd.stack && (wd.kind === 'articles' || wd.kind === 'mixed');
+const fitText = el => { WR.fit(el); document.fonts.ready.then(() => WR.fit(el)); };
+const entries = wd => wd.stack ? wd.stack : [{ kind: wd.kind, v: wd.v }];
+const turnPick = wd => wd.turns && KINDS[wd.turns].v[wd.size] ? wd.turns : null;
+const nameOf = wd => entries(wd).map(e => KINDS[e.kind].name).join(' + ') + (wd.turns ? `, takes turns with ${TURNS[wd.turns]}` : '');
+const sizesOf = wd => entries(wd).map(e => Object.keys(KINDS[e.kind].v)).reduce((a, b) => a.filter(x => b.includes(x)));
+const tok = name => { const t = WDATA.tokens[name]; return t ? (look === 'light' ? t.Light : t.Dark) : '#888'; };
+
+/* ---------- home screen grid: 4 columns; 3 widget rows per page on iPhone, 2 above the apps on Pixel ---------- */
+let widgets = [];
+let page = 0;
+let uid = 0;
+let editing = null;
+let menuOpen = false;
+let menuFor = null;
+let setup = null;
+
+function layout() {
+  const pages = [];
+  const R = O.rows;
+  const out = widgets.map(wd => {
+    const d = SIZE[wd.size];
+    for (let p = 0; ; p++) {
+      pages[p] ||= Array.from({ length: R }, () => [0, 0, 0, 0]);
+      const g = pages[p];
+      for (let r = 0; r + d.rows <= R; r++) for (let c = 0; c + d.cols <= 4; c += 2) {
+        let free = true;
+        for (let rr = r; rr < r + d.rows; rr++) for (let cc = c; cc < c + d.cols; cc++) if (g[rr][cc]) free = false;
+        if (!free) continue;
+        for (let rr = r; rr < r + d.rows; rr++) for (let cc = c; cc < c + d.cols; cc++) g[rr][cc] = 1;
+        return { ...wd, page: p, x: O.xs[c / 2], y: O.y0 + r * O.dy };
+      }
+    }
+  });
+  return { out, pages: Math.max(1, pages.length) };
+}
+
+// a stack: the widgets sit in a column (iPhone, dots beside it) or a row (One UI, dots under it) inside a clip the
+// size of one widget
+function stackHtml(wd) {
+  const d = SIZE[wd.size], n = wd.stack.length;
+  const slides = wd.stack.map(e => `<div class="slide" style="width:${d.w}px;height:${d.h}px">${one(e.kind, wd.size, e.v)}</div>`).join('');
+  const dots = wd.stack.map((_, i) => `<button data-sdot="${wd.id}:${i}" class="${i === wd.cur ? 'on' : ''}" aria-label="Widget ${i + 1} of ${n}"></button>`).join('');
+  if (and()) {
+    return `<div class="sclip h" style="width:${d.w}px;height:${d.h}px"><div class="strack" style="transform:translateX(${-wd.cur * d.w}px)">${slides}</div></div>
+      <div class="hdots" style="top:${d.h + 5}px;width:${d.w}px">${dots}</div>`;
+  }
+  const dh = n * 6 + (n - 1) * 5;
+  return `<div class="sclip" style="width:${d.w}px;height:${d.h}px"><div class="strack" style="transform:translateY(${-wd.cur * d.h}px)">${slides}</div></div>
+    <div class="sdots" style="left:${d.w + 6}px;top:${(d.h - dh) / 2}px">${dots}</div>`;
+}
+// take turns: Top Stories and the pick in one spot, one shown at a time
+function widgetHtml(wd) {
+  if (wd.stack) return stackHtml(wd);
+  const pick = turnPick(wd);
+  if (!pick) return `<div class="wbox">${one(wd.kind, wd.size, wd.v)}</div>`;
+  const d = SIZE[wd.size];
+  return `<div class="wbox tt" style="width:${d.w}px;height:${d.h}px"><div class="tl${wd.turn ? '' : ' on'}">${one(wd.kind, wd.size, wd.v)}</div><div class="tl${wd.turn ? ' on' : ''}">${one(pick, wd.size, 0)}</div></div>`;
+}
+
+// Android 4x4: the list scrolls. The first time each one shows up, its list moves down a little and back, so you
+// see it scrolls; after that it only moves when you drag it or use the trackpad.
+const nudged = new Set();
+function nudge(screen) {
+  if (!and() || state !== 'content') return;
+  screen.querySelectorAll('.item:not(.away)').forEach(el => {
+    const sc = el.querySelector('.wsc'), id = +el.dataset.id;
+    if (!sc || nudged.has(id)) return;
+    nudged.add(id);
+    // down 72 px and back in 1.4 s, eased; a drag or the trackpad on it stops the nudge
+    const t0 = performance.now() + 500, D = 1400;
+    let stop = false;
+    ['pointerdown', 'wheel'].forEach(ev => sc.addEventListener(ev, () => { stop = true; }, { once: true }));
+    const step = now => {
+      if (stop || !sc.isConnected) return;
+      if (now < t0) return requestAnimationFrame(step);
+      const k = Math.min(1, (now - t0) / D);
+      sc.scrollTop = 72 * Math.sin(Math.PI * k) ** 2;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+function draw() {
+  const { out, pages } = layout();
+  if (page > pages - 1) page = pages - 1;
+  const screen = document.getElementById('screen');
+  screen.innerHTML = out.map(wd => `<div class="item${wd.page === page ? '' : ' away'}${isEditable(wd) ? ' editable' : ''}${wd.stack ? ' stack' : ''}" data-id="${wd.id}" data-page="${wd.page}" style="left:${wd.x}px;top:${wd.y}px">
+      ${widgetHtml(wd)}${and() ? '' : `<div class="app-label" style="top:${SIZE[wd.size].h + 5.07}px;width:${SIZE[wd.size].w}px">Daily Wire</div>`}</div>`).join('')
+    + (out.length ? '' : '<p class="empty-hint">No Daily Wire widgets yet. Add one from the panel.</p>');
+  fitText(screen);
+  screen.querySelectorAll('.item.editable').forEach(el => el.addEventListener('click', () => openEdit(+el.dataset.id)));
+  screen.querySelectorAll('.item.stack').forEach(bindStack);
+  const dotsEl = document.getElementById('dots');
+  dotsEl.style.top = O.dotsTop + 'px';
+  dotsEl.innerHTML = pages > 1
+    ? Array.from({ length: pages }, (_, i) => `<button data-page="${i}" class="${i === page ? 'on' : ''}" aria-label="Page ${i + 1}"></button>`).join('') : '';
+  document.querySelectorAll('#dots button').forEach(b => b.addEventListener('click', () => goPage(+b.dataset.page)));
+  drawList(out);
+  if (menuFor != null) drawMenu();
+  nudge(screen);
+  return out;
+}
+
+/* ---------- stacks: swipe (drag or wheel) or tap a dot; on iPhone Smart Rotate turns them on its own ---------- */
+function setCur(wd, i) {
+  const n = wd.stack.length;
+  wd.cur = (i + n) % n;
+  const el = document.querySelector(`.item[data-id="${wd.id}"]`);
+  if (!el) return;
+  const d = SIZE[wd.size];
+  el.querySelector('.strack').style.transform = and() ? `translateX(${-wd.cur * d.w}px)` : `translateY(${-wd.cur * d.h}px)`;
+  el.querySelectorAll('.sdots button, .hdots button').forEach((b, k) => b.classList.toggle('on', k === wd.cur));
+  drawList(layout().out);
+}
+function bindStack(el) {
+  const wd = widgets.find(w => w.id === +el.dataset.id);
+  let p0 = null, wheelLock = 0;
+  const touch = () => { wd.held = Date.now(); };
+  el.querySelectorAll('[data-sdot]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); touch(); setCur(wd, +b.dataset.sdot.split(':')[1]); }));
+  const clip = el.querySelector('.sclip');
+  clip.addEventListener('pointerdown', e => { p0 = [e.clientX, e.clientY]; clip.setPointerCapture(e.pointerId); touch(); });
+  clip.addEventListener('pointerup', e => {
+    if (p0 == null || dragging) { p0 = null; return; }
+    // iPhone stacks scroll up and down, One UI stacks sideways
+    const d = and() ? e.clientX - p0[0] : e.clientY - p0[1]; p0 = null;
+    if (Math.abs(d) > 12) setCur(wd, wd.cur + (d < 0 ? 1 : -1));
+  });
+  clip.addEventListener('wheel', e => {
+    e.preventDefault(); touch();
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Date.now() < wheelLock || Math.abs(d) < 4) return;
+    wheelLock = Date.now() + 500;
+    setCur(wd, wd.cur + (d > 0 ? 1 : -1));
+  }, { passive: false });
+}
+// Smart Rotate (iPhone): iOS brings up the widget with something new, one stack at a time. In the prototype the
+// stacks on this page take turns, one every 4 s, and a stack you just swiped waits a little. One UI has no such thing.
+let rotIdx = 0;
+setInterval(() => {
+  if (and() || state !== 'content' || editing) return;
+  const here = layout().out.filter(w => w.stack && w.page === page).map(w => widgets.find(x => x.id === w.id))
+    .filter(wd => wd.rotate && Date.now() - (wd.held || 0) > 8000);
+  if (!here.length) return;
+  const wd = here[rotIdx++ % here.length];
+  setCur(wd, wd.cur + 1);
+}, 4000);
+// Take turns (Android): each update brings the other one. The prototype updates every 5 s.
+function nextTurn(wd) {
+  wd.turn = wd.turn ? 0 : 1;
+  const el = document.querySelector(`.item[data-id="${wd.id}"] .tt`);
+  if (el) el.querySelectorAll('.tl').forEach((t, k) => t.classList.toggle('on', k === wd.turn));
+}
+setInterval(() => {
+  if (!and() || state !== 'content' || setup || menuFor != null || dragging) return;
+  const ws = widgets.filter(turnPick);
+  if (!ws.length) return;
+  ws.forEach(nextTurn);
+  drawList(layout().out);
+}, 5000);
+
+/* ---------- hold a widget: drop it on another of the same size to make a stack (iPhone, One UI); on Android,
+   let go without moving to get the launcher's menu and the resize handles ---------- */
+let dragging = null, justDragged = 0;
+document.getElementById('screen').addEventListener('pointerdown', e => {
+  const el = e.target.closest('.item');
+  if (!el && !and() && !jig && !editing && !setup) { holdEmpty(e); return; }
+  if (!el || el.classList.contains('away') || e.target.closest('[data-sdot]') || editing || setup) return;
+  const x0 = e.clientX, y0 = e.clientY;
+  const t = setTimeout(() => { off(); lift(el, x0, y0); }, 380);
+  const move = ev => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) { clearTimeout(t); off(); } };
+  const off = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', cancel); };
+  const cancel = () => { clearTimeout(t); off(); };
+  addEventListener('pointermove', move); addEventListener('pointerup', cancel);
+});
+function holdEmpty(e) {
+  const x0 = e.clientX, y0 = e.clientY;
+  const t = setTimeout(() => { off(); startJiggle(); }, 450);
+  const move = ev => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) { clearTimeout(t); off(); } };
+  const off = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', cancel); };
+  const cancel = () => { clearTimeout(t); off(); };
+  addEventListener('pointermove', move); addEventListener('pointerup', cancel);
+}
+function lift(el, x0, y0) {
+  const wd = widgets.find(w => w.id === +el.dataset.id);
+  if (!wd) return;
+  closeMenu();
+  const box = el.querySelector('.sclip, .wbox');
+  const s = box.getBoundingClientRect().width / SIZE[wd.size].w;
+  dragging = { wd, over: null, moved: false };
+  el.classList.add('lift');
+  el.style.transform = 'scale(1.04)';
+  if (!and()) say('Drop it on another ' + SIZE[wd.size].label + ' widget to make a stack.');
+  const move = ev => {
+    if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) dragging.moved = true;
+    el.style.transform = `translate(${(ev.clientX - x0) / s}px, ${(ev.clientY - y0) / s}px) scale(1.04)`;
+    el.style.pointerEvents = 'none';
+    const under = document.elementFromPoint(ev.clientX, ev.clientY);
+    el.style.pointerEvents = '';
+    const tel = under && under.closest('.item');
+    const tw = tel && widgets.find(w => w.id === +tel.dataset.id);
+    const ok = tw && tw !== wd && tw.size === wd.size && !tw.turns && !wd.turns && entries(tw).length + entries(wd).length <= 10;
+    document.querySelectorAll('.item.target').forEach(x => x !== tel && x.classList.remove('target'));
+    if (ok && !pixel()) tel.classList.add('target');
+    dragging.over = ok ? tw : null;
+  };
+  const up = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+    const { over: tw, moved } = dragging;
+    dragging = null; justDragged = Date.now();
+    if (and() && !moved) { el.classList.remove('lift'); el.style.transform = ''; openMenu(wd.id); return; }
+    if (tw && pixel()) { say('Pixel Launcher can’t stack widgets. Hold Top Stories, tap Customize and pick what it takes turns with.'); draw(); return; }
+    if (tw) merge(tw, wd); else { say(''); draw(); }
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
+}
+function merge(tw, wd) {
+  const mine = entries(tw), add = entries(wd).filter(e => !mine.some(m => m.kind === e.kind && m.v === e.v));
+  tw.stack = mine.concat(add);
+  tw.cur = add.length ? mine.length : tw.cur || 0; // the widget you dropped shows first, as on iPhone
+  tw.held = Date.now();
+  if (tw.rotate == null) tw.rotate = true;
+  delete tw.kind; delete tw.v;
+  widgets = widgets.filter(w => w !== wd);
+  closeEdit(); draw();
+  say(`Stack: ${nameOf(tw)}. ${and() ? 'Swipe sideways on it' : 'Swipe up or down on it'}, or tap a dot.`);
+}
+// a long press that became a drag is not a tap
+document.getElementById('screen').addEventListener('click', e => {
+  if (Date.now() - justDragged < 400) { e.stopPropagation(); return; }
+  if (!jig) return;
+  e.stopPropagation();
+  if (gal) closeGallery();
+  else if (jmenu) drawJiggle(false);
+  else if (!e.target.closest('.item')) { endJiggle(); tell(''); }
+}, true);
+
+/* ---------- Android: the launcher's menu (Customize, Remove, App info) and the resize handles ---------- */
+function openMenu(id) { menuFor = id; drawMenu(); }
+function closeMenu() { menuFor = null; const l = document.getElementById('menuLayer'); l.classList.remove('open'); l.innerHTML = ''; }
+function drawMenu() {
+  const wd = widgets.find(w => w.id === menuFor);
+  const pos = wd && layout().out.find(w => w.id === menuFor);
+  if (!wd || !pos) { closeMenu(); return; }
+  if (pos.page !== page) goPage(pos.page);
+  const d = SIZE[wd.size], layer = document.getElementById('menuLayer');
+  const items = [canCustomize(wd) && ['customize', 'Customize'], ['remove', 'Remove'], ['info', 'App info']].filter(Boolean);
+  const mh = items.length * 48 + 16;
+  const below = pos.y + d.h + 12;
+  const my = below + mh <= 860 ? below : pos.y - 12 - mh; // over the apps, as launchers do
+  layer.innerHTML = `<div class="handle r" data-h="r" style="left:${pos.x + d.w - 9}px;top:${pos.y + d.h / 2 - 9}px" aria-label="Resize sideways"></div>
+    <div class="handle b" data-h="b" style="left:${pos.x + d.w / 2 - 9}px;top:${pos.y + d.h - 9}px" aria-label="Resize up or down"></div>
+    <div class="amenu" style="left:${pos.x}px;top:${Math.max(40, my)}px;background:${tok('background/neutral/medium/default')};color:${tok('text/neutral/bold/default')}">
+      ${items.map(([k, l]) => `<button data-m="${k}">${l}</button>`).join('')}</div>`;
+  layer.classList.add('open');
+  layer.onclick = e => { if (e.target === layer) closeMenu(); };
+  layer.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const k = b.dataset.m;
+    closeMenu();
+    if (k === 'customize') openSetup({ mode: 'edit', id: wd.id });
+    else if (k === 'remove') { widgets = widgets.filter(w => w !== wd); say(''); draw(); }
+    else say('App info opens Android’s settings page for DailyWire+.');
+  }));
+  layer.querySelectorAll('.handle').forEach(h => h.addEventListener('pointerdown', e => startResize(e, wd, h.dataset.h)));
+}
+// Resize: one widget, three layouts. The layout switches at 2x2, 4x2 and 4x4 as the handle crosses half a cell
+// (SizeMode.Responsive); Opinion and Saved stop at 4x2, Top Stories + Episodes starts there.
+function startResize(e, wd, edge) {
+  e.preventDefault(); e.stopPropagation();
+  const s = document.getElementById('phone').getBoundingClientRect().width / O.w;
+  const x0 = e.clientX, y0 = e.clientY, from = SIZE[wd.size];
+  const move = ev => {
+    const dx = (ev.clientX - x0) / s, dy = (ev.clientY - y0) / s;
+    let cols = from.cols, rows = from.rows;
+    if (edge === 'r') cols = Math.max(2, Math.min(4, from.cols + (dx > 48 ? 2 : dx < -48 ? -2 : 0)));
+    else rows = Math.max(1, Math.min(2, from.rows + (dy > 100 ? 1 : dy < -100 ? -1 : 0)));
+    if (edge === 'r' && cols === 2) rows = 1;
+    const to = rows === 2 ? 'L' : cols === 4 ? 'M' : 'S';
+    if (to !== wd.size) resizeTo(wd, to);
+  };
+  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
+}
+function resizeTo(wd, to) {
+  if (!sizesOf(wd).includes(to)) {
+    const k = entries(wd).find(e => !KINDS[e.kind].v[to]).kind;
+    say(k === 'mixed' ? 'Top Stories + Episodes starts at 4x2.' : `${KINDS[k].name} stops at 4x2: ${k === 'opinion' ? 'one essay doesn’t fill a 4x4' : 'three saved items don’t fill a 4x4'}.`);
+    return false;
+  }
+  if (wd.kind) {
+    const lab = (variants(wd)[wd.v] || [])[2];
+    const i = KINDS[wd.kind].v[to].findIndex(x => lab && x[2] === lab);
+    wd.v = i >= 0 ? i : 0;
+  } else wd.stack.forEach(e => { e.v = 0; });
+  wd.size = to;
+  const pick = wd.turns && !KINDS[wd.turns].v[to];
+  say(`Now ${SIZE[to].label}.` + (pick ? ` ${KINDS[wd.turns].name} stops at 4x2, so at 4x4 it shows Top Stories only.` : ''));
+  draw();
+  return true;
+}
+
+/* ---------- Android: our setup screen. Adding Top Stories or Top Stories + Episodes opens it, and Customize
+   brings it back. Top Stories: what it takes turns with. Top Stories + Episodes: what it shows more of. ---------- */
+const X_ICON = c => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6l-12 12M6 6l12 12"/></svg>`;
+const CHECK = c => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5l10 -10"/></svg>`;
+function openSetup(s) {
+  if (s.mode === 'edit') {
+    const wd = widgets.find(w => w.id === s.id);
+    s = { ...s, kind: wd.kind, size: wd.size, v: wd.v, turns: wd.turns || null };
+  }
+  setup = s;
+  document.getElementById('setup').classList.toggle('over', !!appFlow);
+  drawSetup();
+}
+function closeSetup() {
+  const el = document.getElementById('setup');
+  const over = el.classList.contains('over');
+  setup = null; el.classList.remove('open', 'over'); el.innerHTML = '';
+  if (over && appAt === 'widgets') setTimeout(toWidgets);
+}
+function setupOptions(s) {
+  if (s.kind === 'articles') {
+    return [['episodes', 'Latest episode'], ['opinion', 'Opinion & Upstream'], [null, 'Off']].filter(([k]) => !k || KINDS[k].v[s.size]);
+  }
+  return KINDS.mixed.v[s.size].map((x, i) => [i, x[2]]);
+}
+function drawSetup() {
+  const s = setup, el = document.getElementById('setup');
+  const d = SIZE[s.size];
+  const k = Math.min(1, 320 / d.w, 204 / d.h);
+  const opts = setupOptions(s);
+  const isOn = ([key]) => s.kind === 'articles' ? key === s.turns : key === s.v;
+  const fg = tok('text/neutral/bold/default'), sub = tok('text/neutral/subtle/default');
+  const help = s.kind === 'articles'
+    ? `<p class="su-help" style="top:${392 + opts.length * 57 + 12}px;color:${sub}">For home screens that can’t stack widgets. On each update the widget switches between the top story and your pick.</p>` : '';
+  el.style.background = tok('background/neutral/medium/default');
+  el.style.color = fg;
+  el.style.setProperty('--rule', tok('border/neutral/bold/default'));
+  el.innerHTML = `<button class="su-x" data-x aria-label="Close">${X_ICON(tok('icon/neutral/bold/default'))}</button>
+    <p class="su-title">${KINDS[s.kind].name}</p>
+    <div class="su-prev"${look === 'light' ? ' style="background-image:url(proto/android-home-light.jpg)"' : ''}><div style="transform:translate(-50%, -50%) scale(${k.toFixed(3)})">${one(s.kind, s.size, s.kind === 'mixed' ? s.v : 0, { state: 'content' })}</div></div>
+    <p class="su-label" style="color:${sub}">${s.kind === 'articles' ? 'Take turns with' : 'Show'}</p>
+    <div class="su-opts">${opts.map(o => `<button class="su-opt${isOn(o) ? ' on' : ''}" data-o="${o[0]}">${o[1]}${isOn(o) ? CHECK(tok('icon/neutral/bold/default')) : ''}</button>`).join('')}</div>
+    ${help}
+    <button class="su-btn" data-done style="background:${tok('background/inverse/bold/default')};color:${tok('text/inverse/bold/default')}">${s.mode === 'add' ? 'Add widget' : 'Done'}</button>`;
+  el.classList.add('open');
+  fitText(el);
+  el.querySelector('[data-x]').addEventListener('click', () => { closeSetup(); say(s.mode === 'add' ? 'Nothing added.' : ''); });
+  el.querySelectorAll('[data-o]').forEach(b => b.addEventListener('click', () => {
+    const v = b.dataset.o;
+    if (s.kind === 'articles') s.turns = v === 'null' ? null : v; else s.v = +v;
+    drawSetup();
+  }));
+  el.querySelector('[data-done]').addEventListener('click', () => {
+    closeSetup();
+    if (s.mode === 'add') { add([s.kind, s.size, s.kind === 'mixed' ? s.v : 0], s.turns); return; }
+    const wd = widgets.find(w => w.id === s.id);
+    if (!wd) return;
+    if (s.kind === 'articles') { wd.turns = s.turns; wd.turn = 0; } else wd.v = s.v;
+    draw();
+    say(s.kind === 'articles' ? (s.turns ? `Top Stories now takes turns with ${TURNS[s.turns]}.` : 'Top Stories shows only the top story.') : `Showing ${KINDS.mixed.v[s.size][s.v][2]}.`);
+  });
+}
+
+function drawList(out) {
+  document.getElementById('placed').innerHTML = out.length ? out.map(wd => {
+    let ctl = '';
+    if (wd.stack) {
+      ctl = `<span><em>Showing ${KINDS[wd.stack[wd.cur].kind].name}</em></span>` +
+        (and() ? '' : `<button class="ghost" data-rot="${wd.id}">Smart Rotate: ${wd.rotate ? 'On' : 'Off'}</button>`);
+    } else {
+      const vs = variants(wd);
+      ctl = vs.length > 1
+        ? `<div class="step"><button data-step="${wd.id}:-1" aria-label="Previous style">‹</button><span>${vname(vs[wd.v])} <i>${wd.v + 1}/${vs.length}</i></span><button data-step="${wd.id}:1" aria-label="Next style">›</button></div>`
+        : `<span><em>${vname(vs[wd.v])}</em></span>`;
+      if (isEditable(wd)) ctl += `<button class="ghost" data-edit="${wd.id}">Edit Widget</button>`;
+      if (canCustomize(wd)) ctl += `<button class="ghost" data-cust="${wd.id}">Customize</button>`;
+      if (turnPick(wd)) ctl += `<span><em>Showing ${wd.turn ? TURNS[wd.turns] : 'the top story'}</em></span><button class="ghost" data-turn="${wd.id}">Next update</button>`;
+    }
+    const sizes = and() ? `<div class="seg mini">${['S', 'M', 'L'].map(z => `<button data-rs="${wd.id}:${z}" class="${wd.size === z ? 'on' : ''}"${sizesOf(wd).includes(z) ? '' : ' disabled'}>${SIZE[z].label}</button>`).join('')}</div>` : '';
+    return `<li><div class="p-top"><span>${and() ? '' : SIZE[wd.size].label + ' · '}${wd.stack ? 'Stack · ' : ''}${nameOf(wd)} <em>· page ${wd.page + 1}</em></span>
+      <button class="ghost" data-remove="${wd.id}">Remove</button></div>
+      <div class="p-ctl">${sizes}${ctl}</div></li>`;
+  }).join('') : '<li><span><em>Nothing yet</em></span></li>';
+  const byId = id => widgets.find(w => w.id === +id);
+  document.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', () => {
+    widgets = widgets.filter(w => w.id !== +b.dataset.remove); closeEdit(); closeMenu(); say(''); draw();
+  }));
+  document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => {
+    const [id, d] = b.dataset.step.split(':').map(Number);
+    const wd = byId(id);
+    const n = variants(wd).length;
+    wd.v = (wd.v + d + n) % n;
+    draw();
+    if (editing === id) drawEdit();
+  }));
+  document.querySelectorAll('[data-rot]').forEach(b => b.addEventListener('click', () => {
+    const wd = byId(b.dataset.rot); wd.rotate = !wd.rotate; drawList(layout().out);
+  }));
+  document.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => openEdit(+b.dataset.edit)));
+  document.querySelectorAll('[data-cust]').forEach(b => b.addEventListener('click', () => { closeMenu(); openSetup({ mode: 'edit', id: +b.dataset.cust }); }));
+  document.querySelectorAll('[data-turn]').forEach(b => b.addEventListener('click', () => { nextTurn(byId(b.dataset.turn)); drawList(layout().out); }));
+  document.querySelectorAll('[data-rs]').forEach(b => b.addEventListener('click', () => {
+    const [id, z] = b.dataset.rs.split(':'); const wd = byId(id);
+    if (wd.size !== z) resizeTo(wd, z);
+  }));
+}
+function goPage(p) {
+  page = p;
+  document.querySelectorAll('.item').forEach(el => el.classList.toggle('away', +el.dataset.page !== page));
+  document.querySelectorAll('#dots button').forEach(b => b.classList.toggle('on', +b.dataset.page === page));
+}
+function say(t) { document.getElementById('status').textContent = t; }
+
+const make = (e) => Array.isArray(e)
+  ? { id: ++uid, kind: e[0], size: e[1], v: e[2] || 0 }
+  : { id: ++uid, stack: (e.stack || e.kinds).map(k => ({ kind: k, v: 0 })), size: e.size, cur: 0, rotate: true };
+// what each home screen can hold: Pixel Launcher has no stacks, so Top Stories with Latest Episodes or Opinion
+// becomes one Top Stories that takes turns, and any other stack splits up; iPhone has no take turns, so it stacks them
+function fitHome(list) {
+  if (pixel()) return list.flatMap(wd => {
+    if (!wd.stack) return [wd];
+    const art = wd.stack.find(e => e.kind === 'articles'), other = wd.stack.find(e => TURNS[e.kind]);
+    if (wd.stack.length === 2 && art && other) return [{ id: wd.id, kind: 'articles', size: wd.size, v: 0, turns: other.kind, turn: 0 }];
+    return wd.stack.map(e => ({ id: ++uid, kind: e.kind, size: wd.size, v: e.v }));
+  });
+  if (!and()) return list.map(wd => wd.turns ? { id: wd.id, stack: [{ kind: 'articles', v: 0 }, { kind: wd.turns, v: 0 }], size: wd.size, cur: wd.turn || 0, rotate: true } : wd);
+  return list;
+}
+function add(e, turns) {
+  const wd = make(e);
+  if (turns) { wd.turns = turns; wd.turn = 0; }
+  widgets.push(...fitHome([wd]));
+  const out = draw();
+  const placed = out.find(w => w.id === wd.id) || out[out.length - 1];
+  goPage(placed.page);
+  say(placed.page > 0 ? `No room for it on page 1, so it went to page ${placed.page + 1}.` : '');
+}
+// adding from the panel works like the picker: on Android, Top Stories and Top Stories + Episodes open setup first
+function pick(e) {
+  if (and() && (e[0] === 'articles' || e[0] === 'mixed')) openSetup({ mode: 'add', kind: e[0], size: e[1], v: e[2] || 0, turns: null });
+  else add(e);
+}
+let lastPreset = 0;
+function preset(i) {
+  const p = PRESETS[i];
+  lastPreset = i;
+  closeEdit(); closeMenu(); closeSetup();
+  widgets = fitHome(p.list.map(make));
+  page = 0;
+  const out = draw();
+  const last = out[out.length - 1];
+  say(last && last.page > 0 ? 'They don’t all fit on one page. The rest went to page 2; use the dots on the phone to switch.' : (p.tip || ''));
+}
+
+/* ---------- Edit Widget (iPhone): one "Show" row that switches the mixed widget's style ---------- */
+const MARK = '<svg viewBox="0.5 0.5 13.25 7.75"><path fill="#FAFAFA" d="M13.6987 6.93387L13.145 8.21317H11.3042L11.1421 8.12039C10.8654 7.95678 10.2656 7.57456 9.51414 6.93387H13.6987ZM8.18309 5.65555C8.65193 6.16243 9.10491 6.5868 9.51219 6.93387H0.560043V5.65555H8.18309ZM13.144 5.65555H8.18309L7.91844 5.3616C7.65248 5.06006 7.38237 4.73187 7.11473 4.37821H13.144V4.37625H13.6987L13.144 5.65555ZM7.11473 4.37821H7.11278V4.37625L7.11473 4.37821ZM2.94676 0.540315C2.98939 0.554015 3.86801 0.857448 4.96434 1.81864C5.35035 2.15661 5.7628 2.57956 6.17723 3.09793C6.33578 3.29647 6.49468 3.50842 6.65086 3.7366C6.80479 3.95811 6.95926 4.17301 7.11082 4.37625H0.560043V0.540315H2.94676ZM13.145 3.09793H6.17723C5.76524 2.57964 5.35127 2.15658 4.96532 1.81864H13.6987L13.145 3.09793Z"/></svg>';
+function openEdit(id) {
+  const wd = widgets.find(w => w.id === id);
+  if (!wd || !isEditable(wd)) return;
+  goPage(layout().out.find(w => w.id === id).page);
+  editing = id; menuOpen = false;
+  drawEdit();
+}
+function closeEdit() { editing = null; menuOpen = false; document.getElementById('editLayer').classList.remove('open'); }
+function drawEdit() {
+  const wd = widgets.find(w => w.id === editing);
+  const layer = document.getElementById('editLayer');
+  if (!wd) { closeEdit(); return; }
+  const vs = variants(wd);
+  const menu = `<div class="ec-menu">${vs.map(([, , label], i) =>
+    `<button data-pick="${i}"><span class="ck">${wd.v === i ? '✓' : ''}</span>${label}</button>`).join('')}</div>`;
+  // the card opens where the widget sits, like iOS flipping the widget over, and stays on screen
+  const y = Math.min(layout().out.find(w => w.id === editing).y, 560);
+  layer.innerHTML = `<div class="edit-card" id="editCard" style="top:${y}px">
+      <div class="ec-head"><div class="ec-icon">${MARK}</div><div><div class="ec-title">${KINDS[wd.kind].name}</div><div class="ec-app">Daily Wire</div></div></div>
+      <p class="ec-desc">Top stories and the latest episodes. Choose what this widget shows more of.</p>
+      <div class="ec-group"><div class="ec-row"><span>Show</span><button data-open="1">${vs[wd.v][2]}</button></div>${menuOpen ? menu : ''}</div>
+    </div><p class="ec-done" id="ecDone">Tap outside to finish</p>`;
+  layer.classList.add('open');
+  const card = document.getElementById('editCard');
+  document.getElementById('ecDone').style.top = (y + card.offsetHeight + 18) + 'px';
+  layer.querySelector('[data-open]').addEventListener('click', e => { e.stopPropagation(); menuOpen = !menuOpen; drawEdit(); });
+  layer.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation(); wd.v = +b.dataset.pick; menuOpen = false; draw(); drawEdit();
+  }));
+  card.addEventListener('click', e => { e.stopPropagation(); if (menuOpen) { menuOpen = false; drawEdit(); } });
+}
+document.getElementById('editLayer').addEventListener('click', () => closeEdit());
+
+/* ---------- in the app: where it offers the widget. The onboarding step, the card after 3 articles, the sheet
+   after 2 episodes and My DW › Settings › App Preferences › Widgets. Adding one puts it on the phone: on Android
+   through the system dialog (requestPinAppWidget); on iPhone the app can only show the steps, so the person
+   leaves the app and does them on the Home Screen ---------- */
+const AW = 393;
+const IMG = n => `proto/app/${n}.webp`;
+const ORDER = ['mixed', 'articles', 'episodes', 'opinion', 'saved'];
+const DEF = { mixed: 'M', articles: 'S', episodes: 'S', opinion: 'S', saved: 'S' };
+const FLOWS = [['onboarding', 'Onboarding'], ['articles', 'After 3 articles'], ['episodes', 'After 2 episodes'], ['profile', 'My DW › Widgets']];
+const FLOW_NOTE = {
+  onboarding: 'Last step of the onboarding, right before Where to next? Skipped when the phone already has Top Stories + Episodes.',
+  articles: 'After 3 articles read to the end in the same week: a card before Related. Not shown when Top Stories is already on the phone.',
+  episodes: 'After 2 episodes in the same week, when the player closes. Not shown when Latest Episodes is already on the phone.',
+  profile: 'Settings › App Preferences › Widgets. Nothing to turn on: it lists what’s on the phone and adds the rest.',
+};
+const HOWTO = 'Now do it on the phone: tap the bar at the bottom to leave the app, hold an empty spot on the Home Screen, tap Edit, then Add Widget.';
+const WICON = '<svg width="24" height="24" viewBox="0 0 24 24"><path fill="#fff" d="M14.75 12C13.2312 12 12 10.7688 12 9.25C12 10.7688 10.7688 12 9.25 12C10.7688 12 12 13.2312 12 14.75C12 13.2312 13.2312 12 14.75 12ZM5.75 13.5C5.05964 13.5 4.5 14.0596 4.5 14.75V18.25C4.5 18.9404 5.05964 19.5 5.75 19.5H9.25C9.94036 19.5 10.5 18.9404 10.5 18.25V14.75C10.5 14.0596 9.94036 13.5 9.25 13.5H5.75ZM14.75 13.5C14.0596 13.5 13.5 14.0596 13.5 14.75V18.25C13.5 18.9404 14.0596 19.5 14.75 19.5H18.25C18.9404 19.5 19.5 18.9404 19.5 18.25V14.75C19.5 14.0596 18.9404 13.5 18.25 13.5H14.75ZM5.75 4.5C5.05964 4.5 4.5 5.05964 4.5 5.75V9.25C4.5 9.94036 5.05964 10.5 5.75 10.5H9.25C9.94036 10.5 10.5 9.94036 10.5 9.25V5.75C10.5 5.05964 9.94036 4.5 9.25 4.5H5.75ZM14.75 4.5C14.0596 4.5 13.5 5.05964 13.5 5.75V9.25C13.5 9.94036 14.0596 10.5 14.75 10.5H18.25C18.9404 10.5 19.5 9.94036 19.5 9.25V5.75C19.5 5.05964 18.9404 4.5 18.25 4.5H14.75ZM18.25 12C19.7688 12 21 13.2312 21 14.75V18.25C21 19.7688 19.7688 21 18.25 21H14.75C13.2312 21 12 19.7688 12 18.25C12 19.7688 10.7688 21 9.25 21H5.75C4.23122 21 3 19.7688 3 18.25V14.75C3 13.2312 4.23122 12 5.75 12C4.23122 12 3 10.7688 3 9.25V5.75C3 4.23122 4.23122 3 5.75 3H9.25C10.7688 3 12 4.23122 12 5.75C12 4.23122 13.2312 3 14.75 3H18.25C19.7688 3 21 4.23122 21 5.75V9.25C21 10.7688 19.7688 12 18.25 12Z"/></svg>';
+let appFlow = null, appAt = null;
+let wanted = null; // what the app asked for; the iPhone widget gallery opens on it
+// what's on the phone: every widget, the ones in a stack, and what Top Stories takes turns with on Pixel
+const onPhone = () => widgets.flatMap(w => w.stack ? w.stack.map(e => ({ kind: e.kind, size: w.size, w, inStack: true })) : [{ kind: w.kind, size: w.size, w }]);
+const has = k => widgets.some(w => w.turns === k) || onPhone().some(e => e.kind === k);
+const smallTopStories = () => onPhone().some(e => e.kind === 'articles' && e.size === 'S');
+// the line under the chips; act = [label, fn] adds a button, e.g. to try again on an empty phone
+function tell(t, act) {
+  const el = document.getElementById('flowSay');
+  el.textContent = t;
+  if (!act) return;
+  const b = document.createElement('button');
+  b.className = 'say-act'; b.textContent = act[0];
+  b.addEventListener('click', act[1]);
+  el.append(' ', b);
+}
+// the rules hide the offer when the widget is already on the phone; these start over with what the rule needs
+const retry = (flow, list, label) => [label, () => { leaveApp('', true); endJiggle(); widgets = list.map(make); page = 0; draw(); say(''); openApp(flow); }];
+const onEmpty = flow => retry(flow, [], 'Try it on an empty phone');
+
+function openApp(flow) {
+  closeEdit(); closeMenu(); closeSetup(); endJiggle();
+  appFlow = flow;
+  document.getElementById('app').className = 'app open';
+  document.getElementById('appv').style.transform = `scale(${O.w / AW})`;
+  tell('');
+  ({ onboarding: flowOnboarding, articles: flowArticles, episodes: flowEpisodes, profile: toSettings })[flow]();
+  drawFlows();
+}
+function leaveApp(msg, now) {
+  if (!appFlow) return;
+  appFlow = null; appAt = null;
+  const el = document.getElementById('app');
+  const done = () => { el.className = 'app'; document.getElementById('appv').innerHTML = ''; };
+  if (now) done(); else { el.classList.add('closing'); setTimeout(done, 280); }
+  if (and()) closeSetup();
+  draw(); drawFlows();
+  tell(msg != null ? msg : (wanted && !and() ? 'Hold an empty spot on the Home Screen, then tap Edit › Add Widget.' : ''));
+}
+document.getElementById('homebar').addEventListener('click', () => leaveApp());
+// a tap that misses shows where you can tap, like a Figma prototype
+document.getElementById('appv').addEventListener('click', e => {
+  if (e.target.closest('button')) return;
+  const v = e.currentTarget; v.classList.remove('hint'); void v.offsetWidth; v.classList.add('hint');
+});
+
+// a screen: one of his frames, with the buttons on it ([x, y, w, h, action, label] in Figma points)
+const hotsHtml = hots => hots.map(([x, y, w, h, , label], i) => `<button class="hot" data-hot="${i}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px" aria-label="${label}"></button>`).join('');
+function bindHots(root, hots) {
+  root.querySelectorAll(':scope > .hot').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); hots[+b.dataset.hot][4](); }));
+}
+function view(at, bg, hots = [], { astat = false } = {}) {
+  appAt = at;
+  const v = document.getElementById('appv');
+  v.classList.remove('hint');
+  // the Android versions of Settings and App Preferences: his iPhone frames with the Pixel status bar
+  v.innerHTML = `<div class="scr"><img class="bg" src="${IMG(bg)}" alt="">${hotsHtml(hots)}</div>${astat && and() ? `<div class="astat"><img src="${IMG('a-status')}" alt=""></div>` : ''}`;
+  bindHots(v.querySelector('.scr'), hots);
+}
+// sheets slide up over the screen; tapping the scrim closes them
+function openSheet(inner, hots = []) {
+  const v = document.getElementById('appv');
+  v.querySelectorAll('.scrim, .sheet').forEach(x => x.remove());
+  const scrim = document.createElement('div'); scrim.className = 'scrim';
+  const sh = document.createElement('div'); sh.className = 'sheet';
+  sh.innerHTML = inner + hotsHtml(hots);
+  v.append(scrim, sh);
+  bindHots(sh, hots);
+  scrim.addEventListener('click', e => { e.stopPropagation(); closeSheet(); });
+  requestAnimationFrame(() => requestAnimationFrame(() => { scrim.classList.add('on'); sh.classList.add('on'); }));
+  return sh;
+}
+function closeSheet(then) {
+  const els = document.querySelectorAll('#appv .scrim, #appv .sheet');
+  els.forEach(x => x.classList.remove('on'));
+  setTimeout(() => { els.forEach(x => x.remove()); if (then) then(); }, 330);
+}
+// his sheets from Figma; the buttons come in frame points, so they move with the sheet
+const imgSheet = (name, h, hots) => openSheet(`<img src="${IMG(name)}" alt="">`, hots.map(([x, y, w, hh, fn, l]) => [x, y - (852 - h), w, hh, fn, l]));
+// iPhone: how to add, for whichever widget was offered
+function stepsSheet(kind, size, then) {
+  wanted = { kind, size };
+  const name = KINDS[kind].name;
+  const steps = ['Hold an empty spot on your Home Screen', 'Tap Edit, then Add Widget', `Search Daily Wire and add ${name}${size !== 'S' ? ', ' + SIZE[size].label : ''}`];
+  const sh = openSheet(`<div class="ssheet"><i class="ss-hd"></i><p class="ss-t">Add the ${name} widget</p>
+    <ol>${steps.map((s, i) => `<li><b>${i + 1}</b><span>${s}</span></li>`).join('')}</ol><button class="dwb" data-got>Got It</button></div>`);
+  sh.querySelector('[data-got]').addEventListener('click', e => { e.stopPropagation(); closeSheet(); tell(HOWTO); if (then) then(); });
+}
+// Android: requestPinAppWidget. The system draws the dialog with the widget's preview; Add puts it on the home screen
+function pinDialog(kind, size, onAdded) {
+  const d = SIZE[size], k = Math.min(321 / d.w, 174 / d.h);
+  const sh = openSheet(`<div class="pin"><i class="pin-h"></i><p class="pin-t">${KINDS[kind].name}</p><p class="pin-s">Daily Wire</p>
+    <div class="pin-pv"><div style="transform:translate(-50%, -50%) scale(${k.toFixed(3)})">${one(kind, size, 0, { state: 'content' })}</div></div>
+    <p class="pin-n">Touch &amp; hold the widget to move it around the home screen</p>
+    <button class="pin-b pin-no" data-no>Cancel</button><button class="pin-b pin-ok" data-ok>Add to home screen</button><i class="pin-g"></i></div>`);
+  fitText(sh);
+  sh.querySelector('[data-no]').addEventListener('click', e => { e.stopPropagation(); closeSheet(); tell('Cancelled. Nothing added.'); });
+  sh.querySelector('[data-ok]').addEventListener('click', e => {
+    e.stopPropagation();
+    closeSheet(() => { add([kind, size, 0]); if (onAdded) onAdded(); });
+  });
+}
+function toast() {
+  const t = document.createElement('img');
+  t.className = 'atoast'; t.src = IMG('a-toast'); t.alt = 'Widget added to your home screen';
+  document.getElementById('appv').append(t);
+  requestAnimationFrame(() => requestAnimationFrame(() => t.classList.add('on')));
+  setTimeout(() => { t.classList.remove('on'); setTimeout(() => t.remove(), 300); }, 2600);
+}
+
+function flowOnboarding() {
+  const next = added => view('ob-next', and() ? 'a-ob-next' : 'ob-next', [[16, 771, 361, 48, () => leaveApp(added
+    ? 'Top Stories + Episodes, 4x2, is on the home screen.' : undefined), 'Go to home']]);
+  const skip = () => { next(); tell('Not now. The onboarding goes on to Where to next? “Go to home” closes the app here.'); };
+  if (has('mixed')) { next(); tell('Skipped: Top Stories + Episodes is already on this phone, so the onboarding goes straight to Where to next?', onEmpty('onboarding')); return; }
+  if (and()) {
+    view('ob', 'a-ob', [
+      [16, 715, 361, 48, () => pinDialog('mixed', 'M', () => { next(true); toast(); tell('Added from the system dialog. Tap Go to home to see it.'); }), 'Add Widget'],
+      [16, 771, 361, 48, skip, 'Not Now'],
+    ]);
+    return;
+  }
+  const gallery = () => view('ob-gallery', 'ob-gallery', [[16, 771, 361, 48, () => {
+    wanted = { kind: 'mixed', size: 'M' };
+    next(); tell('The onboarding ends on Where to next? To add it, tap the bar at the bottom, hold an empty spot on the Home Screen, then Edit › Add Widget.');
+  }, 'Got It']]);
+  view('ob', 'ob', [
+    [16, 715, 361, 48, () => view('ob-hold', 'ob-hold', [[16, 771, 361, 48, gallery, 'Continue']]), 'Add Widget'],
+    [16, 771, 361, 48, skip, 'Not Now'],
+  ]);
+}
+function flowArticles() {
+  const A = and() ? 'a-art' : 'art';
+  const gone = msg => { view('art', A + '-nocard'); tell(msg); };
+  if (has('articles')) { gone('No card: Top Stories is already on this phone.'); tell('No card: Top Stories is already on this phone.', onEmpty('articles')); return; }
+  view('art', A, [
+    [32, and() ? 634 : 608, 329, 48, () => and()
+      ? pinDialog('articles', 'S', () => { gone('Top Stories is on the home screen, so the card goes away.'); toast(); })
+      : stepsSheet('articles', 'S'), 'Add Widget'],
+    [32, and() ? 690 : 664, 329, 48, () => gone('Dismissed. It can come back once, 30 days later; after that, only from My DW.'), 'Not Now'],
+  ]);
+}
+function flowEpisodes() {
+  view('ep', and() ? 'a-ep-base' : 'ep-base');
+  if (has('episodes')) { tell('No sheet: Latest Episodes is already on this phone.', onEmpty('episodes')); return; }
+  const not = () => { closeSheet(); tell('Dismissed. It can come back once, 30 days later; after that, only from My DW.'); };
+  if (and()) {
+    imgSheet('a-s-ep', 495, [
+      [16, 714, 361, 48, () => closeSheet(() => pinDialog('episodes', 'S', () => { toast(); tell('Latest Episodes is on the home screen' + (pixel() && smallTopStories() ? ', beside Top Stories (Pixel can’t stack).' : '.')); })), 'Add Widget'],
+      [16, 770, 361, 48, not, 'Not Now'],
+    ]);
+    return;
+  }
+  if (smallTopStories()) {
+    tell('This iPhone already has Top Stories Small, so the offer is the stack.');
+    imgSheet('s-stack', 495, [
+      [16, 714, 361, 48, () => closeSheet(() => {
+        wanted = { kind: 'episodes', size: 'S' };
+        imgSheet('s-stack-steps', 353, [[16, 770, 361, 48, () => { closeSheet(); tell('Now on the phone: leave the app (bar at the bottom), add Latest Episodes Small from Edit › Add Widget, then hold it and drop it on Top Stories.'); }, 'Got It']]);
+      }), 'Show Me How'],
+      [16, 770, 361, 48, not, 'Not Now'],
+    ]);
+    return;
+  }
+  imgSheet('s-ep', 475, [
+    [16, 714, 361, 48, () => closeSheet(() => stepsSheet('episodes', 'S')), 'Add Widget'],
+    [16, 770, 361, 48, not, 'Not Now'],
+  ]);
+  tell('Someone who already has Top Stories Small gets the stack offer instead.', retry('episodes', [['articles', 'S', 0]], 'See the stack offer'));
+}
+function toSettings() {
+  view('settings', 'settings', [[0, 64, 64, 48, () => leaveApp(), 'Back'], [12, 511, 369, 96, toPrefs, 'App Preferences']], { astat: true });
+}
+function toPrefs() {
+  view('prefs', 'prefs', [[0, 62, 64, 48, toSettings, 'Back'], [16, 396, 361, 56, toWidgets, 'Widgets']], { astat: true });
+}
+// the Widgets screen: what's on the phone, then the rest with Add
+function toWidgets() {
+  const v = document.getElementById('appv');
+  const keep = appAt === 'widgets' ? (v.querySelector('.scr') || {}).scrollTop || 0 : 0;
+  appAt = 'widgets';
+  v.classList.remove('hint');
+  const os2 = and() ? 'and' : 'ios', home = and() ? 'home screen' : 'Home Screen';
+  const rows = onPhone(), kinds = new Set(rows.map(r => r.kind)), more = ORDER.filter(k => !kinds.has(k));
+  const sizes = k => Object.keys(KINDS[k].v).map(z => SIZE[z].label).join(' · ');
+  const sub = r => SIZE[r.size].label + (r.inStack ? ' · in a stack' : '') + (r.w.turns ? ' · takes turns with ' + TURNS[r.w.turns] : '');
+  const top = rows.length ? `<div class="pfw-on"><p class="pfw-hh">On your ${home}</p>${rows.map(r => `<div class="pfw-row">${WICON}<div class="tx"><p class="n">${KINDS[r.kind].name}</p><p class="z">${sub(r)}</p></div>${
+      and() && !r.inStack && canCustomize(r.w) ? `<button class="dwt" data-cust="${r.w.id}">Customize</button>` : ''}</div>`).join('')}</div>
+    ${and() ? '' : '<p class="pfw-sub">To change what a widget shows, touch and hold it on your Home Screen and tap Edit Widget.</p>'}
+    ${more.length ? '<p class="pfw-hh">More widgets</p>' : ''}`
+    : `<p class="pfw-sub">Add Daily Wire to your ${home} to see new stories and episodes without opening the app.</p>`;
+  v.innerHTML = `<div class="scr"><div class="pfw"><div class="pfw-hd"><img src="${IMG('h-' + os2)}" alt=""><button class="hot" data-back style="left:0;top:62px;width:64px;height:48px" aria-label="Back"></button></div>
+    <div class="pfw-list">${top}${more.map(k => `<div class="pfw-card"><img src="${IMG(`st-${os2}-${k}`)}" alt="">
+      <div class="pfw-i"><div class="tx"><p class="n">${KINDS[k].name}</p><p class="z">${sizes(k)}</p></div><button class="dwt" data-add="${k}">Add</button></div></div>`).join('')}</div></div></div>`;
+  v.querySelector('.scr').scrollTop = keep;
+  v.querySelector('[data-back]').addEventListener('click', e => { e.stopPropagation(); toPrefs(); });
+  v.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const k = b.dataset.add;
+    if (!and()) { stepsSheet(k, DEF[k]); return; }
+    pinDialog(k, DEF[k], () => { toWidgets(); toast(); tell(`${KINDS[k].name} is on the home screen and moved up to “On your home screen”.`); });
+  }));
+  v.querySelectorAll('[data-cust]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openSetup({ mode: 'edit', id: +b.dataset.cust }); }));
+}
+function drawFlows() {
+  document.getElementById('flows').innerHTML = FLOWS.map(([k, l]) => `<button class="chip${appFlow === k ? ' on' : ''}" data-flow="${k}">${l}</button>`).join('');
+  document.querySelectorAll('[data-flow]').forEach(b => b.addEventListener('click', () => { if (appFlow === b.dataset.flow) leaveApp(); else openApp(b.dataset.flow); }));
+  document.getElementById('flowNote').textContent = appFlow ? FLOW_NOTE[appFlow]
+    : 'Open the app where it offers the widget. What you add shows up on the phone. Tap the bar at the bottom of the phone (or the chip again) to leave the app.';
+}
+
+/* ---------- iPhone: hold an empty spot on the Home Screen, tap Edit › Add Widget, find Daily Wire in the gallery ---------- */
+let jig = false, jmenu = false, gal = null; // gal: { page: 'list' | 'app', typed, i }
+const GOPTS = () => ORDER.flatMap(k => Object.keys(KINDS[k].v).map(z => [k, z]));
+const GAPPS = [
+  ['Batteries', '#000', '<svg width="26" height="26" viewBox="0 0 26 26"><rect x="3" y="8.5" width="17" height="9" rx="2.6" fill="none" stroke="#34C759" stroke-width="1.6"/><rect x="5.2" y="10.7" width="9" height="4.6" rx="1" fill="#34C759"/><rect x="21.4" y="11.4" width="1.8" height="3.2" rx=".9" fill="#34C759"/></svg>'],
+  ['Calendar', '#fff', '<svg width="30" height="30" viewBox="0 0 30 30"><text x="15" y="10" text-anchor="middle" font-family="-apple-system,system-ui" font-size="7" font-weight="600" fill="#FF3B30">THU</text><text x="15" y="25" text-anchor="middle" font-family="-apple-system,system-ui" font-size="15" fill="#000">10</text></svg>'],
+  ['Clock', '#000', '<svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="13" fill="#fff"/><path d="M15 15V7M15 15l5 3" stroke="#000" stroke-width="1.6" stroke-linecap="round"/><path d="M15 15l-6 6" stroke="#FF9500" stroke-width="1" stroke-linecap="round"/></svg>'],
+  ['Daily Wire', '#0A0909', MARK],
+  ['Weather', 'linear-gradient(#3A8DEB,#73B5F5)', '<svg width="30" height="30" viewBox="0 0 30 30"><circle cx="12" cy="12" r="5.5" fill="#FFD60A"/><path d="M10 24h12a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.4 1.6A3.2 3.2 0 0 0 10 24z" fill="#fff"/></svg>'],
+];
+function startJiggle() {
+  if (and() || jig || appFlow) return;
+  closeEdit(); closeMenu();
+  jig = true;
+  justDragged = Date.now(); // the finger lifting after the hold is not a tap
+  document.getElementById('screen').classList.add('jig');
+  drawJiggle();
+  tell('Edit mode, like holding an empty spot on the iPhone. Tap Edit, then Add Widget.');
+}
+function endJiggle() {
+  jig = false; jmenu = false; gal = null;
+  document.getElementById('screen').classList.remove('jig');
+  const l = document.getElementById('jiggle'); l.className = 'jiggle'; l.innerHTML = '';
+}
+const appIcon = (name, bg, svg) => `<span class="wg-ic${name === 'Daily Wire' ? ' dw' : ''}" style="background:${bg}">${svg}</span>`;
+function drawJiggle(menu) {
+  jmenu = !!menu;
+  const l = document.getElementById('jiggle');
+  l.className = 'jiggle open';
+  l.innerHTML = `<button class="pill l" data-jedit>Edit</button><button class="pill r" data-jdone>Done</button>
+    ${menu ? `<div class="jmenu"><button data-jadd>Add Widget <span>＋</span></button><button disabled>Customize</button><button disabled>Edit Pages</button></div>` : ''}`;
+  l.querySelector('[data-jedit]').addEventListener('click', e => { e.stopPropagation(); drawJiggle(!menu); });
+  l.querySelector('[data-jdone]').addEventListener('click', e => { e.stopPropagation(); endJiggle(); tell(''); });
+  if (menu) l.querySelector('[data-jadd]').addEventListener('click', e => { e.stopPropagation(); openGallery(); });
+}
+function openGallery() {
+  const opts = GOPTS();
+  const i = wanted ? Math.max(0, opts.findIndex(([k, z]) => k === wanted.kind && z === wanted.size)) : 0;
+  gal = { page: 'list', typed: false, i };
+  drawJiggle(false);
+  drawGallery(true);
+}
+function closeGallery() {
+  const g = document.querySelector('#jiggle .wg');
+  gal = null;
+  if (g) { g.classList.remove('on'); setTimeout(() => g.remove(), 400); }
+}
+function drawGallery(enter) {
+  const l = document.getElementById('jiggle');
+  let g = l.querySelector('.wg');
+  if (!g) { g = document.createElement('div'); g.className = 'wg'; l.append(g); }
+  if (gal.page === 'list') {
+    const apps = gal.typed ? GAPPS.filter(a => a[0] === 'Daily Wire') : GAPPS;
+    g.innerHTML = `<i class="wg-grab"></i><div class="wg-top"><button class="wg-search${gal.typed ? ' typed' : ''}" data-search>
+        <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="6.8" cy="6.8" r="5" fill="none" stroke="rgba(235,235,245,.6)" stroke-width="1.8"/><path d="M10.6 10.6l3.6 3.6" stroke="rgba(235,235,245,.6)" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>${gal.typed ? 'Daily Wire' : 'Search Widgets'}</span></button></div>
+      <div class="wg-list">${apps.map(([n, bg, svg]) => `<button class="wg-app" data-app="${n}"${n === 'Daily Wire' ? '' : ' disabled'}>${appIcon(n, bg, svg)}${n}</button>`).join('')}</div>`;
+    g.querySelector('[data-search]').addEventListener('click', e => { e.stopPropagation(); gal.typed = true; drawGallery(); });
+    g.querySelector('[data-app="Daily Wire"]').addEventListener('click', e => { e.stopPropagation(); gal.page = 'app'; drawGallery(); });
+  } else {
+    const opts = GOPTS();
+    g.innerHTML = `<i class="wg-grab"></i><div class="wg-head"><button class="wg-back" data-gback>‹ Back</button>${appIcon('Daily Wire', '#0A0909', MARK)}Daily Wire</div>
+      <div class="wg-stage"><div class="wg-track" style="transform:translateX(${-gal.i * O.w}px)">${opts.map(([k, z]) => {
+        const d = SIZE[z];
+        return `<div class="wg-slide"><p class="nm">${KINDS[k].name}</p><p class="ds">${KINDS[k].desc}</p><div style="width:${d.w}px;height:${d.h}px">${one(k, z, 0)}</div></div>`;
+      }).join('')}</div></div>
+      <div class="wg-dots">${opts.map((_, j) => `<button data-gdot="${j}" class="${j === gal.i ? 'on' : ''}" aria-label="Widget ${j + 1} of ${opts.length}"></button>`).join('')}</div>
+      <button class="wg-add" data-gadd>＋ Add Widget</button>`;
+    fitText(g);
+    const go = j => {
+      gal.i = Math.max(0, Math.min(opts.length - 1, j));
+      g.querySelector('.wg-track').style.transform = `translateX(${-gal.i * O.w}px)`;
+      g.querySelectorAll('[data-gdot]').forEach((b, n) => b.classList.toggle('on', n === gal.i));
+    };
+    g.querySelector('[data-gback]').addEventListener('click', e => { e.stopPropagation(); gal.page = 'list'; drawGallery(); });
+    g.querySelectorAll('[data-gdot]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); go(+b.dataset.gdot); }));
+    const stage = g.querySelector('.wg-stage');
+    let x0 = null, lock = 0;
+    stage.addEventListener('pointerdown', e => { x0 = e.clientX; stage.setPointerCapture(e.pointerId); });
+    stage.addEventListener('pointerup', e => { if (x0 == null) return; const d = e.clientX - x0; x0 = null; if (Math.abs(d) > 12) go(gal.i + (d < 0 ? 1 : -1)); });
+    stage.addEventListener('wheel', e => {
+      e.preventDefault();
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (Date.now() < lock || Math.abs(d) < 4) return;
+      lock = Date.now() + 450; go(gal.i + (d > 0 ? 1 : -1));
+    }, { passive: false });
+    g.querySelector('[data-gadd]').addEventListener('click', e => {
+      e.stopPropagation();
+      const [k, z] = opts[gal.i];
+      closeGallery();
+      add([k, z, 0]);
+      if (wanted && wanted.kind === k) wanted = null;
+      tell(`${KINDS[k].name}, ${SIZE[z].label}, added. Tap Done to finish.`);
+    });
+  }
+  if (enter) requestAnimationFrame(() => requestAnimationFrame(() => g.classList.add('on')));
+  else g.classList.add('on');
+}
+
+/* ---------- panel ---------- */
+const TEXT = {
+  ios: {
+    sub: 'His final widgets from Figma on an iPhone Home Screen, now with stacks. Add them, switch styles, and check every appearance and state.',
+    placed: 'On this iPhone', look: 'Appearance',
+    note: 'Stacks work like Weather and Photos in the Smart Stack: hold a widget and drop it on another of the same size to make one, then swipe up or down on it or tap a dot beside it. Tap a Top Stories + Episodes widget to open Edit Widget. No locks: anyone without access sees the paywall when they open the item.',
+  },
+  android: {
+    sub: 'The Android versions from his Figma (“Latest · Android”) on a Pixel 8 home screen: 2x2, 4x2 and 4x4, Light and Dark, with Samsung stacks and take turns for Pixel.',
+    placed: 'On this Android phone', look: 'Theme (follows the phone)',
+    samsung: 'Samsung One UI stacks widgets of the same size: hold one and drop it on another, then swipe sideways or tap a dot under it. The 4x4 lists scroll: drag them or use the trackpad. Hold a widget and let go for the launcher’s menu: drag a handle to resize (one widget, three layouts), or tap Customize on Top Stories and Top Stories + Episodes. No locks: anyone without access sees the paywall when they open the item.',
+    pixel: 'Pixel Launcher can’t stack widgets, so Top Stories takes turns instead: the top story on one update, your pick (Latest episode or Opinion & Upstream) on the next. The prototype updates every 5 s. The 4x4 lists scroll: drag them or use the trackpad. Hold a widget and let go for the launcher’s menu: drag a handle to resize, or tap Customize. No locks: anyone without access sees the paywall when they open the item.',
+  },
+};
+function drawPanel() {
+  const T = TEXT[os];
+  document.getElementById('sub').textContent = T.sub;
+  document.getElementById('placedTitle').textContent = T.placed;
+  document.getElementById('lookTitle').textContent = T.look;
+  document.getElementById('note').textContent = and() ? T[launcher] : T.note;
+  document.getElementById('launcherSec').hidden = !and();
+  drawFlows();
+  const seg = (id, list, cur, attr) => {
+    document.getElementById(id).innerHTML = list.map(([k, l]) => `<button data-${attr}="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('');
+  };
+  seg('oses', [['ios', 'iPhone'], ['android', 'Android']], os, 'os');
+  seg('launchers', [['samsung', 'Samsung One UI'], ['pixel', 'Pixel']], launcher, 'launcher');
+  seg('looks', O.looks, look, 'look');
+  seg('states', O.states, state, 'state');
+  seg('leads', [['opinion', 'Opinion'], ['article', 'Article']], lead, 'lead');
+  document.querySelectorAll('[data-os]').forEach(b => b.addEventListener('click', () => setOs(b.dataset.os)));
+  document.querySelectorAll('[data-launcher]').forEach(b => b.addEventListener('click', () => setLauncher(b.dataset.launcher)));
+  document.querySelectorAll('[data-look]').forEach(b => b.addEventListener('click', () => { look = b.dataset.look; setLook(); drawPanel(); draw(); if (setup) drawSetup(); }));
+  document.querySelectorAll('[data-state]').forEach(b => b.addEventListener('click', () => { state = b.dataset.state; drawPanel(); draw(); }));
+  document.querySelectorAll('[data-lead]').forEach(b => b.addEventListener('click', () => {
+    lead = b.dataset.lead; drawPanel(); draw(); if (setup) drawSetup();
+    say(lead === 'article' ? 'The Large widgets and the Medium with episodes now open with a regular story: 16:9 photo, sans headline.' : 'They open with an opinion piece again: 1:1 photo, serif headline.');
+  }));
+
+  const shown = PRESETS.map((p, i) => [p, i]).filter(([p]) => !p.android || and());
+  document.getElementById('presets').innerHTML = shown.map(([p, i]) => `<button class="chip" data-preset="${i}">${pixel() && p.pixel ? p.pixel : p.label}</button>`).join('');
+  document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => preset(+b.dataset.preset)));
+
+  const pair = s => s.kinds.map(k => KINDS[k].name).join(' + ');
+  const stackBlock = pixel()
+    ? `<div class="gal"><div><b>Take turns</b><p>Pixel can’t stack widgets, so Top Stories takes turns with your pick: the top story on one update, the pick on the next. Adding Top Stories asks for it too.</p></div>
+      ${['S', 'M'].map(z => `<div class="vrow"><span>${SIZE[z].label}</span><div class="vs">${STACKS.map((s, i) => s.size === z ? `<button data-addstack="${i}">Top Stories with ${TURNS[s.kinds[1]]}</button>` : '').join('')}</div></div>`).join('')}</div>`
+    : `<div class="gal"><div><b>Stack</b><p>${and()
+        ? 'Two widgets of the same size in one spot, as Samsung One UI does it. Add one here, or on the phone hold a widget and drop it on another of the same size. Swipe sideways on a stack, or tap a dot under it.'
+        : 'Two widgets of the same size in one spot. Add one here, or on the phone hold a widget and drop it on another of the same size, like on iPhone. Swipe up or down on a stack, or tap a dot; with Smart Rotate on, iOS turns it to the one with something new.'}</p></div>
+      ${['S', 'M'].map(z => `<div class="vrow"><span>${SIZE[z].label}</span><div class="vs">${STACKS.map((s, i) => s.size === z ? `<button data-addstack="${i}">${pair(s)}</button>` : '').join('')}</div></div>`).join('')}</div>`;
+  const desc = (kind, k) => and() && kind === 'mixed' ? 'Stories and episodes together. Setup and Customize pick what it shows more of.'
+    : and() && kind === 'articles' ? 'The day’s top stories. Setup asks if it takes turns with Latest episode or Opinion & Upstream.' : k.desc;
+  document.getElementById('gallery').innerHTML = stackBlock +
+    Object.entries(KINDS).map(([kind, k]) => `<div class="gal">
+      <div><b>${k.name}</b><p>${desc(kind, k)}</p></div>
+      ${Object.entries(k.v).map(([size, vs]) => `<div class="vrow"><span>${SIZE[size].label}</span><div class="vs">${(and() && kind === 'mixed' ? [vs[0]] : vs).map((x, i) =>
+        `<button data-add="${kind}" data-size="${size}" data-v="${i}">${and() && kind === 'mixed' ? 'Add' : vname(x)}</button>`).join('')}</div></div>`).join('')}</div>`).join('');
+  document.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => pick([b.dataset.add, b.dataset.size, +b.dataset.v])));
+  document.querySelectorAll('[data-addstack]').forEach(b => b.addEventListener('click', () => {
+    const s = STACKS[+b.dataset.addstack];
+    if (pixel()) add(['articles', s.size, 0], s.kinds[1]); else add(s);
+  }));
+}
+function setLook() { document.getElementById('phone').className = 'phone ' + (and() ? 'android ' : '') + look; }
+function setOs(next) {
+  if (next === os) return;
+  os = next; O = OSES[os]; SIZE = O.size;
+  if (!O.looks.some(([k]) => k === look)) look = 'dark';
+  if (!O.states.some(([k]) => k === state)) state = 'content';
+  leaveApp('', true); endJiggle();
+  closeEdit(); closeMenu(); closeSetup();
+  widgets = fitHome(widgets);
+  page = 0;
+  setLook(); fit(); drawPanel(); draw(); say(''); tell('');
+}
+function setLauncher(next) {
+  if (next === launcher) return;
+  launcher = next;
+  closeMenu(); closeSetup();
+  const had = widgets.some(w => w.stack);
+  widgets = fitHome(widgets);
+  drawPanel(); draw();
+  say(pixel() && had ? 'Pixel can’t stack widgets, so each Top Stories stack became one Top Stories that takes turns.' : '');
+}
+
+function fit() {
+  const stage = document.getElementById('stage');
+  if (!stage) return; // the ?sheet= view has no phone
+  const narrow = innerWidth <= 880;
+  const s = narrow ? Math.min(1, (innerWidth - 40) / O.w) : Math.min(1, (innerHeight - 40) / O.h);
+  stage.style.width = O.w * s + 'px';
+  stage.style.height = O.h * s + 'px';
+  document.getElementById('phone').style.setProperty('--s', s);
+}
+addEventListener('resize', fit);
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (setup) { closeSetup(); return; }
+  if (gal) { closeGallery(); return; }
+  if (jig) { endJiggle(); tell(''); return; }
+  closeMenu(); closeEdit();
+});
+fit();
+setLook();
+drawPanel();
+preset(0);
+
+// ?sheet=articles (episodes, opinion, mixed, saved or all) lays every style side by side for checking against Figma,
+// with &os=android, &look=light|dark|tinted|clear and &state=content|loading|offline|empty|error|all
+const sheet = q.get('sheet');
+if (sheet && (KINDS[sheet] || sheet === 'all')) {
+  const WALL = { light: 'home-large-light', dark: 'home-dark', tinted: 'home-tinted', clear: 'home-clear' };
+  const sts = q.get('state') === 'all' ? O.states.map(([k]) => k) : [state];
+  const kinds = sheet === 'all' ? Object.keys(KINDS) : [sheet];
+  document.body.style.cssText = `display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;justify-content:flex-start;padding:28px;` +
+    `background:#6b7d96 url(proto/${and() ? (look === 'light' ? 'android-home-light' : 'android-home') : WALL[look]}.jpg) center / cover fixed;flex-direction:${sts.length > 1 ? 'column' : 'row'}`;
+  document.body.innerHTML = kinds.map(kind => Object.entries(KINDS[kind].v).flatMap(([size, vs]) => vs.map(([, id], i) => [vname(vs[i]), id]).map(([name, id]) =>
+    `<div><p style="font:600 12px system-ui;color:#fff;margin-bottom:8px;text-shadow:0 1px 2px rgba(0,0,0,.5)">${KINDS[kind].name} · ${SIZE[size].label} · ${name}</p>
+      <div style="display:flex;gap:20px;align-items:flex-start">${sts.map(s => WR.render(wid(id), { look, state: s, kind, os })).join('')}</div></div>`)).join('')).join('');
+  fitText(document.body);
+}
+</script>
+</body>
+</html>
